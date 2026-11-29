@@ -1,8 +1,8 @@
-# Active Work — Phase 4 audit follow-up
+# Active Work — P4-008 stabilization
 
-**STATE:** WORK_PACKAGE_READY
-**BRANCH:** `phase-4/pipeline-designer`
-**CURRENT:** none
-**NEXT:** none
+**STATE:** IN_PROGRESS
+**BRANCH:** `phase-4/post-merge-stabilization`
+**CURRENT:** P4-008-01.md
+**NEXT:** P4-008-02.md
 
-P4-007-FU1 is archived under `archive/active-work/` after passing targeted and package-level checks. No further authorized task remains. The branch checkpoint is not integrated; PR creation, review, approval and merge are human-only. No deployment or `main` modification was performed.
+Human explicitly authorized P4-008 and designated this branch; ordered queue: P4-008-01.md, P4-008-02.md, P4-008-03.md, P4-008-04.md. Base c25b5124c80fa46964dd212a8b50fa613cff3b50. PR #9 merged; CI run 40967725899 failed in registryapi concurrency test. No stabilization implementation or verification has been performed. Human-only PR authority remains. No phase transition authorized.
