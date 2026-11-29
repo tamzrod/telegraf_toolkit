@@ -1,6 +1,6 @@
 # Telegraf Toolkit — Development Roadmap
 
-**Status:** Phase 0 engineering foundation and Phase 1 shell merged via PRs #2/#3; Phase 2 mock/interface Registry merged via PR #4. Real isolated InfluxDB 2 OSS / InfluxDB 3 Core testing and repeatability verification merged via PR #5 (TEST-001/TEST-002). The operational Phase 2 Registry **backend** merged via PR #6 on 2026-10-21 (P2L-001–P2L-007): persistent SQLite metadata store, envelope-encrypted credential store, server-authorized API, read-only live probing with pinned-peer/SSRF controls, administrator-only credential binding, and a **partial** browser UI (live listing and read-only probing). Browser profile create/delete and the administrator-only credential lifecycle are delivered (P2C-004–P2C-008); a full evidence-based per-capability matrix and InfluxDB 1.x coverage remain outstanding. The Phase 2 completion workstream P2C-001–P2C-008 was merged into `main` by PR #7. Phase 3 (P3-001–P3-010) is implemented and merged into `main` by PR #8: authorized measurement-level metadata read, read-only Canonical Mapper schema browser, local mapping drafts/validation, and versioned canonical schemas and mapping profiles with approval/history/rollback and safe export. InfluxDB 1.x coverage remains outstanding.
+**Status:** Phase 0 engineering foundation and Phase 1 shell merged via PRs #2/#3; Phase 2 mock/interface Registry merged via PR #4. Real isolated InfluxDB 2 OSS / InfluxDB 3 Core testing and repeatability verification merged via PR #5 (TEST-001/TEST-002). The operational Phase 2 Registry **backend** merged via PR #6 on 2026-10-21 (P2L-001–P2L-007): persistent SQLite metadata store, envelope-encrypted credential store, server-authorized API, read-only live probing with pinned-peer/SSRF controls, administrator-only credential binding, and a **partial** browser UI (live listing and read-only probing). Browser profile create/delete and the administrator-only credential lifecycle are delivered (P2C-004–P2C-008); a full evidence-based per-capability matrix and InfluxDB 1.x coverage remain outstanding. The Phase 2 completion workstream P2C-001–P2C-008 was merged into `main` by PR #7. Phase 3 (P3-001–P3-010) is implemented and merged into `main` by PR #8: authorized measurement-level metadata read, read-only Canonical Mapper schema browser, local mapping drafts/validation, and versioned canonical schemas and mapping profiles with approval/history/rollback and safe export. InfluxDB 1.x coverage remains outstanding. Phase 4 (P4-001–P4-007) is merged into `main` by PR #9 at `c25b5124c80fa46964dd212a8b50fa613cff3b50` on 2026-10-29; post-merge stabilization P4-008 is in progress on `phase-4/post-merge-stabilization` and is **not merged**. CI run 40967725899 failed the registry API concurrency test after the merge; P4-008-01/02 reproduced the read-side profile/binding race and corrected a concurrently deleted profile to 404 `profile-not-found` instead of 403 `credential-not-bound`, with regression and race tests passing on the branch.
 **Authority:** [IDENTITY.md](../IDENTITY.md) defines product scope, architecture invariants and initial delivery order. This roadmap tracks delivery, not execution authorization.
 
 A checked item reflects repository evidence, not intent. Proposed features and mock workflows are never presented as working connections, deployed runtimes or verified historian reconciliation.
@@ -13,7 +13,7 @@ A checked item reflects repository evidence, not intent. Proposed features and m
 | 1 | Application shell and labeled mock workflows | Integrated into `main` via PR #3 |
 | 2 | Database Registry and credential references | Mock/interface scope merged in PR #4; isolated InfluxDB 2/3 tests merged in PR #5; operational live Registry backend merged in PR #6 (P2L-001–P2L-007); completion workstream merged in PR #7 (P2C-001–P2C-008, including browser profile and credential writes); per-capability evidence matrix and InfluxDB 1.x coverage remain |
 | 3 | Dual-database Canonical Registry / Taglist Mapper | Complete and merged via PR #8 (P3-001–P3-010): authorized measurement-level GET metadata read verified on the pinned InfluxDB 2 OSS / 3 Core containers (P3-002), read-only dual-profile schema browser (P3-003), mapping drafts/validation (P3-004), and versioned canonical schemas and mapping profiles with approval/history/rollback and safe export (P3-005); integrated acceptance P3-006; InfluxDB 1.x coverage remains outstanding |
-| 4 | Visual Pipeline Designer and TOML validation | Implemented and checkpointed on `phase-4/pipeline-designer` (P4-001–P4-007); not merged |
+| 4 | Visual Pipeline Designer and TOML validation | Merged into `main` via PR #9 (P4-001–P4-007, merge `c25b5124`, 2026-10-29); post-merge stabilization P4-008 is in progress on `phase-4/post-merge-stabilization` and is not merged (CI run 40967725899 registry concurrency failure reproduced and corrected to 404 `profile-not-found`) |
 | 5 | Isolated Telegraf Runtime Manager | Not started |
 | 6 | Independent historian synchronizer and block explorer | Not started |
 | 7 | Production security, interoperability and packaging validation | Not started |
@@ -125,15 +125,21 @@ P3-001 added a correction to the "POST-only query" premise: a read-only GET surv
 
 **Exit criteria:** representative plugin configurations produce tested TOML; invalid configurations are rejected; saving remains distinct from deployment.
 
-> **Status (P4-001–P4-007, 2026-10-29):** Phase 4 is implemented and
-> checkpointed on `phase-4/pipeline-designer`, not merged. The checked items
-> cover the verified plugin subset and configuration-artifact lifecycle only:
-> catalog editing, deterministic read-only TOML preview, draft/approval/history
-> and graph↔manual snapshot transitions, plus fail-closed compilation of
-> approved Phase 3 mapping references. The pipeline page does not edit a mapping
-> pin, and unit scaling and tag filters remain unsupported. No phase deploys a
-> runtime, restarts Telegraf or writes a historian; those remain Phase 5/6 work.
-> Human PR review and merge are pending.
+> **Status (P4-001–P4-008, 2026-11-29):** Phase 4 P4-001–P4-007 is merged into
+> `main` via PR #9 at `c25b5124c80fa46964dd212a8b50fa613cff3b50` on 2026-10-29.
+> The checked items cover the verified plugin subset and configuration-artifact
+> lifecycle only: catalog editing, deterministic read-only TOML preview,
+> draft/approval/history and graph↔manual snapshot transitions, plus fail-closed
+> compilation of approved Phase 3 mapping references. Post-merge stabilization
+> P4-008 is in progress on `phase-4/post-merge-stabilization` and is **not
+> merged**: CI run 40967725899 failed the authorized schema-read concurrency
+> test, and P4-008-01/02 reproduced the read-side profile/binding race and
+> corrected the concurrently deleted profile case to 404 `profile-not-found`
+> instead of 403 `credential-not-bound`, with regression and race tests passing
+> on the branch. The pipeline page does not edit a mapping pin, and unit scaling
+> and tag filters remain unsupported. No phase deploys a runtime, restarts
+> Telegraf or writes a historian; those remain Phase 5/6 work. Human PR review
+> and merge of the stabilization branch are pending.
 
 ## Phase 5 — Isolated Telegraf Runtime Manager
 

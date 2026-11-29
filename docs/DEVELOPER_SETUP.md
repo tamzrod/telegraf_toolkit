@@ -239,9 +239,11 @@ and never writes to a historian. The host-agent interface and packaging
 remain **Proposed** ADRs (`docs/adr/0004`–`0005`), not implemented.
 
 The Phase 4 pipeline contract, mapping compiler, revision service and
-`/api/v1/pipelines` routes are implemented and checkpointed on
-`phase-4/pipeline-designer`, not merged. They write configuration metadata and
-audit rows only; they do not deploy, restart or write a historian.
+`/api/v1/pipelines` routes are merged into `main` via PR #9 (merge
+`c25b5124c80fa46964dd212a8b50fa613cff3b50`, 2026-10-29). Post-merge
+stabilization P4-008 is in progress on `phase-4/post-merge-stabilization` and
+is not merged. They write configuration metadata and audit rows only; they do
+not deploy, restart or write a historian.
 
 The backend accepts three optional flags: `-store` (metadata DB path), `-key-file`
 (master key for the secret store) and `-token-file` (authentication tokens). With
