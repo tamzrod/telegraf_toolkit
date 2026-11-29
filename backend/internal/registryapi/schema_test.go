@@ -485,3 +485,30 @@ func TestSchemaRouteScopeChangeDuringConcurrentReadsIsSafe(t *testing.T) {
 		t.Fatalf("the concurrent reads issued a non-GET request: %+v", deployment.requests())
 	}
 }
+
+// TestSchemaRouteDeletedProfileIsNotFoundWithoutCredentialUse proves that a
+// profile deleted after the caller selected it is reported as an invalidated
+// identity (404 profile-not-found), not as a credential/binding denial, and that
+// no credential-bearing request reaches the deployment.
+func TestSchemaRouteDeletedProfileIsNotFoundWithoutCredentialUse(t *testing.T) {
+	api, service := newProbeAPIWithPolicy(t, testPolicyForAPI())
+	deployment := newSchemaDeployment(t, []string{"sensor"}, v2FieldsJSON, v2TagsJSON)
+	seedProfileWithCredential(t, service, "schema-profile", deployment.url(), "schema-route-secret")
+	if err := service.DeleteProfileAs(context.Background(), "admin", "schema-profile"); err != nil {
+		t.Fatalf("delete profile: %v", err)
+	}
+
+	rec := do(t, api, http.MethodGet, "/api/v1/registry/schema/measurements?connection_id=schema-profile", "operator-token", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("schema read of a deleted profile = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), string(registrycontract.CodeProfileNotFound)) {
+		t.Fatalf("body = %s, want a profile-not-found code", rec.Body.String())
+	}
+	if requests := deployment.requests(); len(requests) != 0 {
+		t.Fatalf("a deleted profile still contacted the deployment: %+v", requests)
+	}
+	if strings.Contains(rec.Body.String(), "schema-route-secret") {
+		t.Fatal("the response leaked the credential value")
+	}
+}

@@ -192,3 +192,28 @@ func TestServiceCredentialRefStoresReferenceOnly(t *testing.T) {
 		t.Fatalf("references = %d, want 1", len(refs))
 	}
 }
+
+// TestVerifyProfileCredentialBindingClassifiesDeletedProfileAsNotFound covers
+// the interleaving P4-008-01 reproduced: the caller reads a profile, a
+// concurrent delete removes its binding and the profile, and the binding
+// re-check must report the vanished profile as not-found rather than as an
+// unapproved credential.
+func TestVerifyProfileCredentialBindingClassifiesDeletedProfileAsNotFound(t *testing.T) {
+	service, _ := newPersistentService(t)
+	ctx := context.Background()
+	createBoundProfile(t, service, fixtures.Profile2x())
+
+	snapshot, found, err := service.GetProfile(ctx, fixtures.Profile2x().ConnectionID)
+	if err != nil || !found {
+		t.Fatalf("read profile: found=%v err=%v", found, err)
+	}
+	if err := service.DeleteProfileAs(ctx, "test-admin", snapshot.ConnectionID); err != nil {
+		t.Fatalf("delete profile: %v", err)
+	}
+
+	err = service.VerifyProfileCredentialBinding(ctx, snapshot)
+	var sanitized *registrycontract.SanitizedError
+	if !errors.As(err, &sanitized) || sanitized.Code != registrycontract.CodeProfileNotFound {
+		t.Fatalf("binding check after concurrent delete = %v, want code %q", err, registrycontract.CodeProfileNotFound)
+	}
+}

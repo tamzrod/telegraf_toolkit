@@ -484,6 +484,20 @@ func (s *Service) VerifyProfileCredentialBinding(ctx context.Context, profile fi
 		return err
 	}
 	if !ok || !registrycontract.BindingMatches(binding, profile.ConnectionID, profile.Endpoint, profile.Scope) {
+		// DeleteProfileAs removes the bindings and the profile in one unit of work.
+		// A concurrent delete can therefore commit between the caller's profile read
+		// and this binding read, leaving the caller holding a profile that no longer
+		// exists. That is a deleted identity, not an unapproved credential, so
+		// classify it as profile-not-found rather than credential-not-bound.
+		_, found, err := s.profiles.Get(profile.ConnectionID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return registrycontract.NewSanitizedError(
+				registrycontract.CodeProfileNotFound,
+				fmt.Sprintf("Profile %q not found.", profile.ConnectionID))
+		}
 		return registrycontract.NewSanitizedError(
 			registrycontract.CodeCredentialNotBound,
 			"The profile's credential reference is not approved for its endpoint and scope.")
