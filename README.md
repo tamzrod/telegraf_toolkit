@@ -6,17 +6,22 @@ Visual Telegraf management, configuration, canonical data mapping, and cross-ver
 
 > **Status:** Early-stage delivery. The Phase 0 toolchain, the Phase 1 application
 > shell, the Phase 2 Database Registry — including the administrator-only
-> credential lifecycle — and the Phase 3 Canonical Mapper (measurement-level
-> read path, schema browser, versioned canonical schemas and mapping profiles
-> with approval/history/rollback and safe export) are implemented and merged
-> into `main` (PRs #2–#8). The Phase 4 pipeline designer (P4-001–P4-007) is
-> implemented and checkpointed on `phase-4/pipeline-designer`: typed graph and
-> manual documents for a verified Telegraf 1.40.1 plugin subset, a
-> browser-local TOML preview, immutable draft/approval revisions, explicit
-> graph↔manual transitions with snapshots, and fail-closed compilation of
-> approved Phase 3 mapping references. Phase 4 is **not merged**; human PR
-> review remains required. No route deploys or restarts Telegraf, and no route
-> writes a historian. Not implemented or unverified: runtime
+> credential lifecycle — the Phase 3 Canonical Mapper (measurement-level read
+> path, schema browser, versioned canonical schemas and mapping profiles with
+> approval/history/rollback and safe export) and the Phase 4 pipeline designer
+> (P4-001–P4-007) are implemented and merged into `main` (PRs #2–#9). Phase 4,
+> merged by PR #9 at `c25b5124c80fa46964dd212a8b50fa613cff3b50` on 2026-10-29,
+> adds typed graph and manual documents for a verified Telegraf 1.40.1 plugin
+> subset, a browser-local TOML preview, immutable draft/approval revisions,
+> explicit graph↔manual transitions with snapshots, and fail-closed compilation
+> of approved Phase 3 mapping references. Post-merge stabilization P4-008 is in
+> progress on `phase-4/post-merge-stabilization` and is **not merged**: CI run
+> 40967725899 failed the registry API concurrency test, and P4-008-01/02
+> reproduced it as a read-side profile/binding race and corrected the deleted
+> profile case to return 404 `profile-not-found` instead of 403
+> `credential-not-bound`, with regression and race tests passing on the branch.
+> Human PR review remains required. No route deploys or restarts Telegraf, and
+> no route writes a historian. Not implemented or unverified: runtime
 > deployment/management, historical synchronization, unit scaling and tag
 > filters in mapping compilation, a UI for editing mapping pins, InfluxDB 1.x
 > coverage, production packaging and the host-agent interface. See

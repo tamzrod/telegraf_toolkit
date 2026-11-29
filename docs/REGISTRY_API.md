@@ -125,7 +125,10 @@ and does not change the probe's conclusions.
   anonymously only where the deployment permits it.
 - **Identity for invalidation.** Every response repeats `connection_id`, the
   canonical `scope` and the observed `edition`, so a client can reject a stale
-  answer when the selection or the profile's scope changes.
+  answer when the selection or the profile's scope changes. A profile deleted
+  between the profile read and its binding re-check is reported as 404
+  `profile-not-found`; 403 `credential-not-bound` is reserved for a live
+  profile whose reference is not approved for its endpoint and scope.
 - **Redacted audit.** Each read records one event: actor, action
   `schema.read.<kind>`, the profile target identity and the outcome. No rows,
   metadata values or credentials are recorded.
