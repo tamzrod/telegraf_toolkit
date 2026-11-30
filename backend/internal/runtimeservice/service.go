@@ -63,6 +63,12 @@ type Revision struct {
 	RevisionHash string
 	Config       []byte
 	Pins         []runtimecontract.MappingPin
+	// Secrets holds the values bound into Config. It is populated by the
+	// service, never by the resolver, and never leaves the process except for
+	// the agent request that needs them for log redaction.
+	Secrets map[string]string
+	// Plan is the sorted credential references the deployment binds.
+	Plan []string
 }
 
 // RevisionResolver resolves and renders an approved revision.
@@ -115,6 +121,7 @@ type Service struct {
 	revisions RevisionResolver
 	runtimes  *metadatastore.RuntimeRepository
 	agent     Agent
+	secrets   SecretResolver
 	platform  Platform
 	now       func() time.Time
 }
@@ -136,6 +143,11 @@ func New(revisions RevisionResolver, runtimes *metadatastore.RuntimeRepository, 
 	return &Service{revisions: revisions, runtimes: runtimes, agent: agent, platform: platform,
 		now: func() time.Time { return time.Now().UTC() }}, nil
 }
+
+// SetSecrets attaches the credential resolver. Without one, a revision that
+// cites a credential is refused rather than deployed with a marker in place of
+// the value.
+func (s *Service) SetSecrets(resolver SecretResolver) { s.secrets = resolver }
 
 func (p Platform) validate() error {
 	if !p.Image.Valid() {
@@ -165,6 +177,9 @@ func (s *Service) Deploy(ctx context.Context, req DeployRequest) (Result, error)
 		return Result{}, err
 	}
 	if err := verifyPins(revision.Pins); err != nil {
+		return Result{}, err
+	}
+	if err := s.resolvePlan(ctx, &revision, req.SecretRefs); err != nil {
 		return Result{}, err
 	}
 	// A retried delivery is answered from the recorded operation before any new
@@ -219,7 +234,7 @@ func (s *Service) apply(ctx context.Context, req DeployRequest, revision Revisio
 		Budget:        s.platform.Budget,
 		RestartPolicy: s.platform.RestartPolicy,
 		LogBudget:     s.platform.LogBudget,
-		SecretPlan:    runtimecontract.SecretPlan{References: req.SecretRefs},
+		SecretPlan:    runtimecontract.SecretPlan{References: revision.Plan},
 		Pins:          revision.Pins,
 		CreatedBy:     req.Actor,
 		CreatedAt:     now,
@@ -256,7 +271,7 @@ func (s *Service) apply(ctx context.Context, req DeployRequest, revision Revisio
 		// side effect, so this request must not dispatch a second one.
 		return s.replay(ctx, stored)
 	}
-	return s.dispatch(ctx, desired, stored, revision.Config)
+	return s.dispatch(ctx, desired, stored, revision)
 }
 
 // replay returns the recorded outcome of a replayed request without a second
@@ -278,7 +293,7 @@ func (s *Service) replay(ctx context.Context, stored runtimecontract.Operation) 
 }
 
 // dispatch sends the single mutation to the agent and records the outcome.
-func (s *Service) dispatch(ctx context.Context, desired runtimecontract.DesiredState, operation runtimecontract.Operation, config []byte) (Result, error) {
+func (s *Service) dispatch(ctx context.Context, desired runtimecontract.DesiredState, operation runtimecontract.Operation, revision Revision) (Result, error) {
 	if err := s.runtimes.TransitionOperation(ctx, operation.OperationID, metadatastore.OperationTransition{
 		FromStates: []runtimecontract.OperationState{runtimecontract.OpAccepted},
 		To:         runtimecontract.OpDispatched,
@@ -292,7 +307,8 @@ func (s *Service) dispatch(ctx context.Context, desired runtimecontract.DesiredS
 		RuntimeID:     desired.RuntimeID,
 		Generation:    desired.Generation,
 		Image:         desired.Image.String(),
-		Config:        config,
+		Config:        revision.Config,
+		Secrets:       revision.Secrets,
 		ConfigDigest:  desired.ConfigDigest,
 		Budget:        &desired.Budget,
 		RestartPolicy: &desired.RestartPolicy,
@@ -498,6 +514,13 @@ func (s *Service) lifecycle(ctx context.Context, req LifecycleRequest, kind runt
 	if req.Generation != 0 && req.Generation != desired.Generation {
 		return Result{}, &Error{Code: CodeStaleGeneration,
 			Message: "The runtime changed since you read it. Reload before acting."}
+	}
+	// Restarting a runtime whose credential was revoked would bring it back with
+	// an unusable secret plan, so it is refused until the plan is updated.
+	if kind == runtimecontract.KindRestart {
+		if err := s.stalePlan(ctx, desired.SecretPlan); err != nil {
+			return Result{}, err
+		}
 	}
 	now := s.now()
 	operation := runtimecontract.Operation{

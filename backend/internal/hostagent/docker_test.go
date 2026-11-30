@@ -3,6 +3,7 @@
 package hostagent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -581,5 +582,93 @@ func TestDockerExecutorRedactsResolvedSecrets(t *testing.T) {
 	afterForget, _ := executor.redact("rt-redact", "token=SENTINEL-LOG-SECRET")
 	if strings.Contains(afterForget, "[redacted]") {
 		t.Fatalf("forgotten secret was still redacted from memory: %q", afterForget)
+	}
+}
+
+func TestDockerExecutorKeepsRuntimeConfigurationsIsolated(t *testing.T) {
+	executor := newDockerTestExecutor(t)
+	ctx := context.Background()
+	first := fmt.Sprintf("rt-iso-a-%d", time.Now().UnixNano())
+	second := fmt.Sprintf("rt-iso-b-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		cleanupRuntime(t, executor, first)
+		cleanupRuntime(t, executor, second)
+	})
+
+	configA := append(append([]byte(nil), syntheticConfig(t)...), []byte("\n# runtime a\n")...)
+	configB := append(append([]byte(nil), syntheticConfig(t)...), []byte("\n# runtime b\n")...)
+	specA := dockerSpec(t, first, 1, configA)
+	specA.Secrets = map[string]string{"cred": "SENTINEL-A-SECRET"}
+	specB := dockerSpec(t, second, 1, configB)
+	specB.Secrets = map[string]string{"cred": "SENTINEL-B-SECRET"}
+
+	if _, err := executor.Create(ctx, specA); err != nil {
+		t.Fatalf("create first: %v", err)
+	}
+	if _, err := executor.Create(ctx, specB); err != nil {
+		t.Fatalf("create second: %v", err)
+	}
+
+	dirA := filepath.Join(executor.cfg.ConfigRoot, first)
+	dirB := filepath.Join(executor.cfg.ConfigRoot, second)
+	if dirA == dirB {
+		t.Fatal("two runtimes share a configuration directory")
+	}
+	for _, dir := range []string{dirA, dirB} {
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatalf("stat %s: %v", dir, err)
+		}
+		if info.Mode().Perm() != 0o700 {
+			t.Fatalf("%s mode = %v, want 0700", dir, info.Mode().Perm())
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read %s: %v", dir, err)
+		}
+		if len(entries) != 1 {
+			t.Fatalf("%s holds %d files, want exactly the runtime's own configuration", dir, len(entries))
+		}
+		fileInfo, err := os.Stat(filepath.Join(dir, entries[0].Name()))
+		if err != nil {
+			t.Fatalf("stat config file: %v", err)
+		}
+		if fileInfo.Mode().Perm() != 0o400 {
+			t.Fatalf("config file mode = %v, want 0400", fileInfo.Mode().Perm())
+		}
+	}
+
+	// Each container mounts only its own configuration file, read-only.
+	containerA, err := executor.findRuntimeContainer(ctx, first)
+	if err != nil || containerA == nil {
+		t.Fatalf("find first container: %v", err)
+	}
+	containerB, err := executor.findRuntimeContainer(ctx, second)
+	if err != nil || containerB == nil {
+		t.Fatalf("find second container: %v", err)
+	}
+	bindsA := inspectRaw(t, executor, containerA.ID).HostConfig.Binds
+	bindsB := inspectRaw(t, executor, containerB.ID).HostConfig.Binds
+	if len(bindsA) != 1 || !strings.Contains(bindsA[0], dirA) || strings.Contains(bindsA[0], dirB) {
+		t.Fatalf("first container binds = %v, want only its own configuration", bindsA)
+	}
+	if len(bindsB) != 1 || !strings.Contains(bindsB[0], dirB) || strings.Contains(bindsB[0], dirA) {
+		t.Fatalf("second container binds = %v, want only its own configuration", bindsB)
+	}
+	if strings.Contains(bindsA[0], bindsB[0]) || bindsA[0] == bindsB[0] {
+		t.Fatal("the two containers share a configuration mount")
+	}
+
+	// The rendered file holds only the values of its own runtime.
+	fileA, err := os.ReadFile(filepath.Join(dirA, "telegraf.conf"))
+	if err != nil {
+		t.Fatalf("read first configuration: %v", err)
+	}
+	fileB, err := os.ReadFile(filepath.Join(dirB, "telegraf.conf"))
+	if err != nil {
+		t.Fatalf("read second configuration: %v", err)
+	}
+	if bytes.Contains(fileA, []byte("# runtime b")) || bytes.Contains(fileB, []byte("# runtime a")) {
+		t.Fatal("a runtime's configuration file holds another runtime's content")
 	}
 }

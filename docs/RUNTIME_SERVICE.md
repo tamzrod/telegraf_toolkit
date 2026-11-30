@@ -60,6 +60,38 @@ idempotency key, dispatched once and audited. They do not change desired state,
 so a runtime removed by an operator keeps its desired record for audit; a later
 deploy is a new generation.
 
+## Protected credential delivery (P5-006)
+
+A pipeline revision stores `@{toolkit:<ref>}` references only. At deploy time:
+
+1. The service extracts every reference the approved revision cites and requires
+   the requested secret plan to name exactly that set. A cited reference with no
+   value is `secret-unresolved` (never a marker or a blank), and a value the
+   revision does not cite is `secret-plan-mismatch`. Both are refused before any
+   write, so a runtime cannot bind another runtime's credential through a
+   revision that does not use it.
+2. Each reference is resolved through the Phase 3 envelope store
+   (`secretstore.Store`). Any failure fails the whole plan: there is no partial
+   resolution and no anonymous fallback.
+3. Values are substituted into the rendered bytes in memory. The recorded
+   `config_digest` identifies the *bound* configuration, so a rotation is a new
+   generation by construction.
+4. The agent receives the bound bytes and the value map, which it uses only to
+   redact log lines; it writes the bytes to the per-runtime `0700` directory and
+   `0400` file and mounts that file read-only.
+
+Revocation deletes the stored envelope, which makes the reference unresolvable.
+Every runtime whose plan uses it is `secret-stale`: the next deploy, rollback or
+restart is refused until the reference is re-resolved or the plan is updated.
+Rotation stores a new envelope and deploys as a new generation; there is no hot
+reload.
+
+Nothing outside the process memory and the runtime's own file ever holds a
+value. The tests assert the metadata database, operation records, audit rows,
+read models and the agent's audit log are free of a planted sentinel, and the
+Docker acceptance asserts each container mounts only its own configuration file
+while the two runtimes' directories are `0700` with `0400` files.
+
 ## What the service deliberately does not do
 
 - It does not choose an image: the image and the budgets are installation
