@@ -32,6 +32,7 @@ the isolated official Telegraf collector containers on a **single host**.
 | §15.1 image allow-list and digest verification | Implemented | `hostagent.ImageAllowList`, `testing/runtime/image-allowlist.json` |
 | §4–§7 (runtime service: revision and pin validation, deploy, rollback, fencing, idempotency, report-only drift, recovery) | Implemented | `backend/internal/runtimeservice`; decisions in [`RUNTIME_SERVICE.md`](../RUNTIME_SERVICE.md) |
 | §4–§7 (HTTP API) | Not yet implemented | P5-008 |
+| §8–§9 (bounded logs/stats, budgets, admission, isolation) | Implemented | `hostagent` log/follow bounds, `logBudgetCeiling`, `admission`; `docker_bounds_test.go` |
 | §14 (protected secret delivery and revocation) | Implemented | `runtimeservice.EnvelopeSecrets`, `bindSecrets`, `Service.stalePlan`; leakage tests in `secret_test.go` |
 | §15 (API/UI, packaging, full acceptance) | Not yet implemented | P5-008 onward |
 

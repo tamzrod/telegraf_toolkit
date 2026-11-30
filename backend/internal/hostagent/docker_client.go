@@ -238,18 +238,20 @@ type dockerContainerInspect struct {
 		User   string            `json:"User"`
 	} `json:"Config"`
 	HostConfig struct {
-		Binds          []string            `json:"Binds"`
-		Privileged     bool                `json:"Privileged"`
-		CapDrop        []string            `json:"CapDrop"`
-		CapAdd         []string            `json:"CapAdd"`
-		ReadonlyRootfs bool                `json:"ReadonlyRootfs"`
-		NetworkMode    string              `json:"NetworkMode"`
-		Devices        []any               `json:"Devices"`
-		PidsLimit      *int64              `json:"PidsLimit"`
-		Memory         int64               `json:"Memory"`
-		NanoCpus       int64               `json:"NanoCpus"`
-		RestartPolicy  dockerRestartPolicy `json:"RestartPolicy"`
-		LogConfig      dockerLogConfig     `json:"LogConfig"`
+		Binds             []string            `json:"Binds"`
+		Privileged        bool                `json:"Privileged"`
+		CapDrop           []string            `json:"CapDrop"`
+		CapAdd            []string            `json:"CapAdd"`
+		ReadonlyRootfs    bool                `json:"ReadonlyRootfs"`
+		NetworkMode       string              `json:"NetworkMode"`
+		Devices           []any               `json:"Devices"`
+		PidsLimit         *int64              `json:"PidsLimit"`
+		Memory            int64               `json:"Memory"`
+		MemoryReservation int64               `json:"MemoryReservation"`
+		NanoCpus          int64               `json:"NanoCpus"`
+		Ulimits           []dockerUlimit      `json:"Ulimits"`
+		RestartPolicy     dockerRestartPolicy `json:"RestartPolicy"`
+		LogConfig         dockerLogConfig     `json:"LogConfig"`
 	} `json:"HostConfig"`
 }
 

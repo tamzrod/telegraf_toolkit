@@ -92,6 +92,36 @@ read models and the agent's audit log are free of a planted sentinel, and the
 Docker acceptance asserts each container mounts only its own configuration file
 while the two runtimes' directories are `0700` with `0400` files.
 
+## Monitoring bounds and isolation (P5-007)
+
+Logs are bounded by lines, bytes and — for a follow stream — duration. The
+caller's `since` is passed to the daemon so filtering happens before the cap.
+Whichever bound stops the response sets `truncated`; the agent never silently
+cuts. A follow stream runs under a context deadline (`DefaultFollowSeconds`,
+hard maximum `MaxFollowSeconds`), so the daemon's stream is cancelled when the
+bound is reached rather than left open.
+
+`stats` returns exactly one on-demand sample with the daemon's own read time.
+`stale` is set when the sample is older than 30 seconds, so a stale sample is
+labelled rather than presented as current.
+
+A runtime whose log volume has grown past the budget recorded in its labels is
+reported `failed` with `log-budget-exceeded`: disk exhaustion is a failure, not
+an accepted state.
+
+Admission runs before any container is created. The agent reads the host's CPU
+count and memory from `/info`, sums what its other running managed runtimes
+reserve (from their own `HostConfig`, excluding the runtime being replaced), and
+refuses a request that would exceed the host CPU count or
+`CapacityFraction` (default 0.9) of host memory with `budget-exceeded`. The
+request is refused, never silently overcommitted.
+
+Isolation is structural: the create body has no field for a device, a device
+request or a host namespace, so passthrough cannot be expressed without a code
+change and a separate human authorization. Containers run non-privileged, with
+all capabilities dropped, `no-new-privileges`, a read-only root filesystem and
+exactly one read-only configuration bind.
+
 ## What the service deliberately does not do
 
 - It does not choose an image: the image and the budgets are installation

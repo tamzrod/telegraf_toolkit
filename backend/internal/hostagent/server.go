@@ -617,11 +617,14 @@ func boundLogRequest(req *LogRequest) (LogRequest, error) {
 	}
 	if bounded.Follow {
 		if bounded.FollowSeconds <= 0 {
-			bounded.FollowSeconds = 10
+			bounded.FollowSeconds = DefaultFollowSeconds
 		}
-		if bounded.FollowSeconds > 60 {
-			bounded.FollowSeconds = 60
+		if bounded.FollowSeconds > MaxFollowSeconds {
+			bounded.FollowSeconds = MaxFollowSeconds
 		}
+	}
+	if bounded.SinceUnix < 0 {
+		bounded.SinceUnix = 0
 	}
 	return bounded, nil
 }

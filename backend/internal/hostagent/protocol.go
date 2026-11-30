@@ -35,6 +35,13 @@ const (
 	MaxResponseBytes = int64(4 << 20)
 	// MaxLogTailLines bounds a log request.
 	MaxLogTailLines = 2000
+	// MaxFollowSeconds bounds a follow stream in time.
+	MaxFollowSeconds = 60
+	// DefaultFollowSeconds is the follow bound when the caller asks for none.
+	DefaultFollowSeconds = 10
+	// DefaultCapacityFraction is the share of host memory the agent commits to
+	// runtimes when the installation does not choose one.
+	DefaultCapacityFraction = 0.9
 )
 
 // Error is a sanitized protocol error. Message never contains a rendered
@@ -98,12 +105,15 @@ type Response struct {
 	Capabilities *Capabilities    `json:"capabilities,omitempty"`
 }
 
-// LogRequest is a bounded log read (contract section 8).
+// LogRequest is a bounded log tail request (contract section 8).
 type LogRequest struct {
 	// TailLines is the maximum number of lines to return.
 	TailLines int `json:"tail_lines"`
 	// MaxBytes is the maximum number of bytes to return.
 	MaxBytes int64 `json:"max_bytes"`
+	// SinceUnix bounds the tail to lines written after this instant. Zero means
+	// the tail alone bounds the response.
+	SinceUnix int64 `json:"since_unix"`
 	// Follow requests a bounded follow stream.
 	Follow bool `json:"follow"`
 	// FollowSeconds bounds a follow stream.

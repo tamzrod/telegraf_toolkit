@@ -27,6 +27,10 @@ const (
 	LabelGeneration   = "io.telegraf-toolkit.generation"
 	LabelConfigDigest = "io.telegraf-toolkit.config-digest"
 	LabelRevisionID   = "io.telegraf-toolkit.revision-id"
+	// LabelLogMaxBytes and LabelLogMaxFiles record the declared log budget so an
+	// observation can prove the driver is holding it.
+	LabelLogMaxBytes = "io.telegraf-toolkit.log-max-bytes"
+	LabelLogMaxFiles = "io.telegraf-toolkit.log-max-files"
 )
 
 // Container and config layout constants.
@@ -71,6 +75,10 @@ type DockerConfig struct {
 	// Zero means the default 999:999 baked into the pinned image.
 	RuntimeUID int
 	RuntimeGID int
+	// CapacityFraction is the share of host memory this agent will commit to
+	// runtimes. Zero means DefaultCapacityFraction. Admission refuses a create
+	// that would exceed it, or the host CPU count, rather than overcommitting.
+	CapacityFraction float64
 	// Clock is overridable in tests.
 	Clock func() time.Time
 }
@@ -123,6 +131,9 @@ func NewDockerExecutor(cfg DockerConfig) (*DockerExecutor, error) {
 	}
 	if cfg.Clock == nil {
 		cfg.Clock = func() time.Time { return time.Now().UTC() }
+	}
+	if cfg.CapacityFraction <= 0 || cfg.CapacityFraction > 1 {
+		cfg.CapacityFraction = DefaultCapacityFraction
 	}
 	return &DockerExecutor{
 		cfg:     cfg,
@@ -224,6 +235,10 @@ func (e *DockerExecutor) apply(ctx context.Context, spec CreateSpec, replace boo
 		}
 	}
 
+	if err := e.admit(ctx, spec, existing); err != nil {
+		return Outcome{}, err
+	}
+
 	configPath, err := e.writeRuntimeConfig(spec)
 	if err != nil {
 		return Outcome{}, err
@@ -257,6 +272,71 @@ func (e *DockerExecutor) apply(ctx context.Context, spec CreateSpec, replace boo
 	}
 	e.rememberSecrets(spec)
 	return Outcome{OperationID: e.nextOperationID(spec.RuntimeID), Observation: &observation}, nil
+}
+
+// admit refuses a create the host cannot accommodate (contract section 9).
+// Capacity is checked against the host's own CPU count and a bounded share of
+// its memory, minus what the other managed runtimes of this agent already
+// commit. An over-budget request is refused, never silently overcommitted.
+func (e *DockerExecutor) admit(ctx context.Context, spec CreateSpec, existing *dockerContainerSummary) error {
+	var info struct {
+		NCPU     int   `json:"NCPU"`
+		MemTotal int64 `json:"MemTotal"`
+	}
+	if err := e.client.do(ctx, "GET", "/info", nil, nil, &info); err != nil {
+		return NewError(runtimecontract.CodeUnavailable, "read host capacity: "+err.Error())
+	}
+	if info.NCPU <= 0 || info.MemTotal <= 0 {
+		return NewError(runtimecontract.CodeUnavailable, "the host did not report its capacity; refusing to deploy blind")
+	}
+	usedMemory, usedCPU, err := e.committedCapacity(ctx, spec.RuntimeID, existing)
+	if err != nil {
+		return err
+	}
+	memoryCeiling := int64(float64(info.MemTotal) * e.cfg.CapacityFraction)
+	if usedMemory+spec.Budget.MemoryBytes > memoryCeiling {
+		return NewError(runtimecontract.CodeBudgetExceeded,
+			fmt.Sprintf("memory budget %d bytes would exceed the host capacity share (%d of %d bytes already committed)",
+				spec.Budget.MemoryBytes, usedMemory, memoryCeiling))
+	}
+	cpuCeiling := int64(info.NCPU) * 1_000_000_000
+	if usedCPU+spec.Budget.NanoCPUs > cpuCeiling {
+		return NewError(runtimecontract.CodeBudgetExceeded,
+			fmt.Sprintf("cpu budget %d nanocpus would exceed the host capacity (%d of %d already committed)",
+				spec.Budget.NanoCPUs, usedCPU, cpuCeiling))
+	}
+	return nil
+}
+
+// committedCapacity sums the budgets the agent's other running runtimes reserve.
+// The runtime being deployed is excluded, so a replacement is judged against
+// the rest of the host rather than against itself.
+func (e *DockerExecutor) committedCapacity(ctx context.Context, runtimeID string, existing *dockerContainerSummary) (int64, int64, error) {
+	filters, err := jsonFilter(map[string][]string{
+		"label":  {LabelManaged + "=true", LabelAgentID + "=" + e.cfg.AgentID},
+		"status": {"running"},
+	})
+	if err != nil {
+		return 0, 0, NewError(runtimecontract.CodeInternal, err.Error())
+	}
+	var containers []dockerContainerSummary
+	query := url.Values{"filters": []string{filters}}
+	if err := e.client.do(ctx, "GET", "/containers/json", query, nil, &containers); err != nil {
+		return 0, 0, NewError(runtimecontract.CodeInternal, "list running containers: "+err.Error())
+	}
+	var memory, cpu int64
+	for _, container := range containers {
+		if container.Labels[LabelRuntimeID] == runtimeID || (existing != nil && container.ID == existing.ID) {
+			continue
+		}
+		var inspected dockerContainerInspect
+		if err := e.client.do(ctx, "GET", "/containers/"+container.ID+"/json", nil, nil, &inspected); err != nil {
+			return 0, 0, NewError(runtimecontract.CodeInternal, "inspect running container: "+err.Error())
+		}
+		memory += inspected.HostConfig.Memory
+		cpu += inspected.HostConfig.NanoCpus
+	}
+	return memory, cpu, nil
 }
 
 // awaitConvergence polls until the new container is running with the desired
@@ -419,6 +499,8 @@ func (e *DockerExecutor) labels(spec CreateSpec) map[string]string {
 		LabelGeneration:   strconv.Itoa(spec.Generation),
 		LabelConfigDigest: spec.ConfigDigest,
 		LabelRevisionID:   "",
+		LabelLogMaxBytes:  strconv.FormatInt(spec.LogBudget.MaxBytes, 10),
+		LabelLogMaxFiles:  strconv.Itoa(spec.LogBudget.MaxFiles),
 	}
 }
 
@@ -525,7 +607,6 @@ func (e *DockerExecutor) observeContainerID(ctx context.Context, containerID str
 		}
 	}
 	observation.LogVolumeBytes = e.logVolume(inspected.LogPath)
-
 	switch {
 	case inspected.State.Running:
 		switch {
@@ -545,7 +626,25 @@ func (e *DockerExecutor) observeContainerID(ctx context.Context, containerID str
 	default:
 		observation.State = runtimecontract.StateFailed
 	}
+	// A runtime whose log volume has outgrown its declared budget is a failure,
+	// not an accepted state: the driver is no longer holding the bound and the
+	// host disk is at risk.
+	if ceiling := logBudgetCeiling(inspected.Config.Labels); ceiling > 0 && observation.LogVolumeBytes > ceiling {
+		observation.State = runtimecontract.StateFailed
+		observation.LastError = "log-budget-exceeded"
+	}
 	return observation, nil
+}
+
+// logBudgetCeiling is the maximum log volume the recorded budget allows, or
+// zero when the container carries no recorded budget.
+func logBudgetCeiling(labels map[string]string) int64 {
+	maxBytes := int64(labelInt(labels, LabelLogMaxBytes))
+	maxFiles := labelInt(labels, LabelLogMaxFiles)
+	if maxBytes <= 0 || maxFiles <= 0 {
+		return 0
+	}
+	return maxBytes * int64(maxFiles)
 }
 
 func (e *DockerExecutor) configFileDigest(runtimeID string) (string, error) {
@@ -651,7 +750,9 @@ func (e *DockerExecutor) Remove(ctx context.Context, target Target) (Outcome, er
 	return Outcome{OperationID: e.nextOperationID(target.RuntimeID), Observation: &observation}, nil
 }
 
-// Logs returns a bounded log tail with secret values redacted.
+// Logs returns a bounded log tail with secret values redacted. The response is
+// bounded by lines, bytes and, for a follow stream, duration; each bound that
+// stops the response marks it truncated.
 func (e *DockerExecutor) Logs(ctx context.Context, runtimeID string, req LogRequest) (Outcome, error) {
 	container, err := e.requireManagedRuntime(ctx, runtimeID)
 	if err != nil {
@@ -667,10 +768,27 @@ func (e *DockerExecutor) Logs(ctx context.Context, runtimeID string, req LogRequ
 		"tail":       []string{strconv.Itoa(tail)},
 		"timestamps": []string{"0"},
 	}
-	deadline := e.cfg.Clock()
+	since := req.SinceUnix
+	deadlineBound := false
 	if req.Follow {
+		seconds := req.FollowSeconds
+		if seconds <= 0 {
+			seconds = DefaultFollowSeconds
+		}
+		if seconds > MaxFollowSeconds {
+			seconds = MaxFollowSeconds
+		}
+		if since <= 0 {
+			since = e.cfg.Clock().Unix()
+		}
 		query.Set("follow", "1")
-		query.Set("since", strconv.FormatInt(deadline.Unix(), 10))
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
+		defer cancel()
+		deadlineBound = true
+	}
+	if since > 0 {
+		query.Set("since", strconv.FormatInt(since, 10))
 	}
 
 	maxBytes := req.MaxBytes
@@ -697,7 +815,13 @@ func (e *DockerExecutor) Logs(ctx context.Context, runtimeID string, req LogRequ
 			return true
 		})
 	})
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+	if errors.Is(err, context.DeadlineExceeded) && deadlineBound {
+		// The follow stream reached its time bound; what was read is complete and
+		// the caller is told the stream stopped rather than ended.
+		truncated = true
+		err = nil
+	}
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, context.Canceled) {
 		return Outcome{}, NewError(runtimecontract.CodeInternal, "read container logs: "+err.Error())
 	}
 	if len(lines) > tail {

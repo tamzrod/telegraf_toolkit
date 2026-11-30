@@ -672,3 +672,142 @@ func TestDockerExecutorKeepsRuntimeConfigurationsIsolated(t *testing.T) {
 		t.Fatal("a runtime's configuration file holds another runtime's content")
 	}
 }
+
+func TestDockerExecutorRestartDoesNotDisturbAnotherRuntime(t *testing.T) {
+	executor := newDockerTestExecutor(t)
+	ctx := context.Background()
+	first := fmt.Sprintf("rt-iso-r-a-%d", time.Now().UnixNano())
+	second := fmt.Sprintf("rt-iso-r-b-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		cleanupRuntime(t, executor, first)
+		cleanupRuntime(t, executor, second)
+	})
+
+	configA := append(append([]byte(nil), syntheticConfig(t)...), []byte("\n# runtime a\n")...)
+	configB := append(append([]byte(nil), syntheticConfig(t)...), []byte("\n# runtime b\n")...)
+	if _, err := executor.Create(ctx, dockerSpec(t, first, 1, configA)); err != nil {
+		t.Fatalf("create first: %v", err)
+	}
+	if _, err := executor.Create(ctx, dockerSpec(t, second, 1, configB)); err != nil {
+		t.Fatalf("create second: %v", err)
+	}
+
+	other, err := executor.findRuntimeContainer(ctx, second)
+	if err != nil || other == nil {
+		t.Fatalf("find second container: %v", err)
+	}
+	before := inspectRaw(t, executor, other.ID)
+
+	own, err := executor.findRuntimeContainer(ctx, first)
+	if err != nil || own == nil {
+		t.Fatalf("find first container: %v", err)
+	}
+	ownBefore := inspectRaw(t, executor, own.ID)
+
+	if _, err := executor.Restart(ctx, Target{RuntimeID: first, Generation: 1, IdempotencyKey: "restart-first"}); err != nil {
+		t.Fatalf("restart first: %v", err)
+	}
+
+	after := inspectRaw(t, executor, other.ID)
+	if !after.State.Running {
+		t.Fatal("restarting one runtime stopped another")
+	}
+	if after.State.StartedAt != before.State.StartedAt {
+		t.Fatalf("restarting one runtime restarted another: %q became %q", before.State.StartedAt, after.State.StartedAt)
+	}
+	if after.RestartCount != before.RestartCount {
+		t.Fatalf("another runtime's restart count changed: %d became %d", before.RestartCount, after.RestartCount)
+	}
+
+	// The restarted runtime itself is the same container, running again.
+	ownAfter := inspectRaw(t, executor, own.ID)
+	if !ownAfter.State.Running {
+		t.Fatal("the restarted runtime is not running")
+	}
+	if ownAfter.State.StartedAt == ownBefore.State.StartedAt {
+		t.Fatalf("the restarted runtime kept its start time %q: it was not restarted", ownBefore.State.StartedAt)
+	}
+}
+
+func TestDockerExecutorEnforcesBudgetsAndRefusesOverCapacity(t *testing.T) {
+	executor := newDockerTestExecutor(t)
+	ctx := context.Background()
+	runtimeID := fmt.Sprintf("rt-budget-%d", time.Now().UnixNano())
+	t.Cleanup(func() { cleanupRuntime(t, executor, runtimeID) })
+
+	spec := dockerSpec(t, runtimeID, 1, syntheticConfig(t))
+	spec.Budget = runtimecontract.ResourceBudget{
+		NanoCPUs: 250_000_000, MemoryBytes: 96 << 20, MemoryReservationBytes: 32 << 20,
+		PidsLimit: 48, OpenFilesLimit: 256,
+	}
+	if _, err := executor.Create(ctx, spec); err != nil {
+		t.Fatalf("create budgeted runtime: %v", err)
+	}
+
+	container, err := executor.findRuntimeContainer(ctx, runtimeID)
+	if err != nil || container == nil {
+		t.Fatalf("find budgeted runtime: %v", err)
+	}
+	inspected := inspectRaw(t, executor, container.ID)
+	if !inspected.State.Running {
+		t.Fatal("the budgeted runtime is not running")
+	}
+	host := inspected.HostConfig
+	if host.Memory != spec.Budget.MemoryBytes {
+		t.Fatalf("memory limit = %d, want %d", host.Memory, spec.Budget.MemoryBytes)
+	}
+	if host.MemoryReservation != spec.Budget.MemoryReservationBytes {
+		t.Fatalf("memory reservation = %d, want %d", host.MemoryReservation, spec.Budget.MemoryReservationBytes)
+	}
+	if host.NanoCpus != spec.Budget.NanoCPUs {
+		t.Fatalf("cpu limit = %d, want %d", host.NanoCpus, spec.Budget.NanoCPUs)
+	}
+	if host.PidsLimit == nil || *host.PidsLimit != int64(spec.Budget.PidsLimit) {
+		t.Fatalf("pids limit = %v, want %d", host.PidsLimit, spec.Budget.PidsLimit)
+	}
+	var nofile *dockerUlimit
+	for i := range host.Ulimits {
+		if host.Ulimits[i].Name == "nofile" {
+			nofile = &host.Ulimits[i]
+		}
+	}
+	if nofile == nil || nofile.Soft != spec.Budget.OpenFilesLimit || nofile.Hard != spec.Budget.OpenFilesLimit {
+		t.Fatalf("nofile limit = %v, want %d/%d", nofile, spec.Budget.OpenFilesLimit, spec.Budget.OpenFilesLimit)
+	}
+	if host.LogConfig.Type != "local" || host.LogConfig.Config["max-size"] == "" || host.LogConfig.Config["max-file"] == "" {
+		t.Fatalf("log budget not applied: %+v", host.LogConfig)
+	}
+
+	// The kernel-visible limits are what the collector actually runs under: the
+	// runtime is healthy with the same small budget it was created with.
+	observation, err := executor.observeContainerID(ctx, container.ID)
+	if err != nil {
+		t.Fatalf("observe budgeted runtime: %v", err)
+	}
+	if observation.State != runtimecontract.StateRunning {
+		t.Fatalf("state = %q with the enforced budget, want running", observation.State)
+	}
+	if observation.LogVolumeBytes > spec.LogBudget.MaxBytes*int64(spec.LogBudget.MaxFiles) {
+		t.Fatalf("log volume %d already exceeds the budget", observation.LogVolumeBytes)
+	}
+
+	// Admission against the real host: a request larger than the host's memory
+	// is refused before any container is created.
+	over := fmt.Sprintf("rt-over-%d", time.Now().UnixNano())
+	overSpec := dockerSpec(t, over, 1, syntheticConfig(t))
+	overSpec.Budget.MemoryBytes = 1 << 50
+	overSpec.Budget.MemoryReservationBytes = 1 << 49
+	if _, err := executor.Create(ctx, overSpec); err == nil {
+		t.Fatal("an over-capacity request was accepted")
+	} else {
+		var protocolErr *Error
+		if !errors.As(err, &protocolErr) || protocolErr.Code != runtimecontract.CodeBudgetExceeded {
+			t.Fatalf("error = %v, want budget-exceeded", err)
+		}
+	}
+	if leaked, err := executor.findRuntimeContainer(ctx, over); err != nil {
+		t.Fatalf("find refused runtime: %v", err)
+	} else if leaked != nil {
+		t.Fatal("a container exists for a refused request")
+	}
+}
