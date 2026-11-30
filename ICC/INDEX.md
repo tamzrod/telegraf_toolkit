@@ -15,7 +15,8 @@ ICC is a lightweight context cache. Start with `ICC/context/project.md`; follow 
 - Phase 3 schema-discovery architecture gate (open, human decision) — `docs/decisions/phase-3-schema-discovery-gate.md`
 - Dual-database canonical mapping — `docs/CANONICAL_MAPPING.md`
 - Telegraf runtimes and configuration — `docs/FRONTEND_ARCHITECTURE.md`, `docs/adr/0001-official-telegraf-and-version-pinning.md`, `docs/contracts/pipeline.md`
-- Phase 5 runtime/agent boundary (accepted, not implemented) — `docs/contracts/runtime.md`, `docs/decisions/phase-5-architecture-gate.md`, `docs/adr/0004-host-agent-privilege-boundary.md`, `docs/adr/0005-initial-production-packaging.md`
+- Phase 5 runtime/agent boundary (accepted, partially implemented) — `docs/contracts/runtime.md`, `docs/decisions/phase-5-architecture-gate.md`, `docs/adr/0004-host-agent-privilege-boundary.md`, `docs/adr/0005-initial-production-packaging.md`
+- Restricted host agent transport and allow-list — `docs/HOST_AGENT.md`, `backend/internal/hostagent/`, `backend/cmd/hostagent/`
 - Historical reconciliation — `docs/SYNCHRONIZATION.md`
 - UI and delivery — `docs/UI_DESIGN.md`, `docs/ROADMAP.md`
 
