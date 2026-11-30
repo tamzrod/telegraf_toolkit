@@ -44,9 +44,9 @@ These are already decided and are not options in this gate:
 - No credential value, token or credential-bearing URL appears in a request, a
   response, a log, an export or browser storage.
 - `unknown` is never rendered as supported or unsupported.
-- ADR-0004 (host-agent privilege boundary) and ADR-0005 (packaging) remain
-  **Proposed** and are untouched. No historian mutation or new privilege is
-  authorized here.
+- ADR-0004 (host-agent privilege boundary) and ADR-0005 (packaging) were
+  **accepted on 2026-11-30** as Option B each and are **not implemented**
+  ([`phase-5-architecture-gate.md`](phase-5-architecture-gate.md)).
 
 ## 3. Measured evidence (2026-10-26)
 
@@ -242,8 +242,10 @@ accepted and archived.
 - Canonical-schema versioning, approval and import/export shape.
 - Dependency inspection (which pipelines and jobs use a profile).
 - Fine-grained per-connection/per-site authorization.
-- Runtime secret delivery and the host-agent boundary (ADR-0004, Proposed).
-- Production packaging (ADR-0005, Proposed).
+- Runtime secret delivery and the host-agent boundary (ADR-0004, accepted
+  2026-11-30 as Option B and not implemented).
+- Production packaging (ADR-0005, accepted 2026-11-30 as Option B and not
+  implemented).
 - Any InfluxDB 1.x or Cloud support claim.
 - Any write, deployment or synchronization capability.
 

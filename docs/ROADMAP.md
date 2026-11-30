@@ -1,6 +1,6 @@
 # Telegraf Toolkit — Development Roadmap
 
-**Status:** Phase 0 engineering foundation and Phase 1 shell merged via PRs #2/#3; Phase 2 mock/interface Registry merged via PR #4. Real isolated InfluxDB 2 OSS / InfluxDB 3 Core testing and repeatability verification merged via PR #5 (TEST-001/TEST-002). The operational Phase 2 Registry **backend** merged via PR #6 on 2026-10-21 (P2L-001–P2L-007): persistent SQLite metadata store, envelope-encrypted credential store, server-authorized API, read-only live probing with pinned-peer/SSRF controls, administrator-only credential binding, and a **partial** browser UI (live listing and read-only probing). Browser profile create/delete and the administrator-only credential lifecycle are delivered (P2C-004–P2C-008); a full evidence-based per-capability matrix and InfluxDB 1.x coverage remain outstanding. The Phase 2 completion workstream P2C-001–P2C-008 was merged into `main` by PR #7. Phase 3 (P3-001–P3-010) is implemented and merged into `main` by PR #8: authorized measurement-level metadata read, read-only Canonical Mapper schema browser, local mapping drafts/validation, and versioned canonical schemas and mapping profiles with approval/history/rollback and safe export. InfluxDB 1.x coverage remains outstanding. Phase 4 (P4-001–P4-007) is merged into `main` by PR #9 at `c25b5124c80fa46964dd212a8b50fa613cff3b50` on 2026-10-29; post-merge stabilization P4-008 is in progress on `phase-4/post-merge-stabilization` and is **not merged**. CI run 40967725899 failed the registry API concurrency test after the merge; P4-008-01/02 reproduced the read-side profile/binding race and corrected a concurrently deleted profile to 404 `profile-not-found` instead of 403 `credential-not-bound`, with regression and race tests passing on the branch.
+**Status:** Phase 0 engineering foundation and Phase 1 shell merged via PRs #2/#3; Phase 2 mock/interface Registry merged via PR #4. Real isolated InfluxDB 2 OSS / InfluxDB 3 Core testing and repeatability verification merged via PR #5 (TEST-001/TEST-002). The operational Phase 2 Registry **backend** merged via PR #6 on 2026-10-21 (P2L-001–P2L-007): persistent SQLite metadata store, envelope-encrypted credential store, server-authorized API, read-only live probing with pinned-peer/SSRF controls, administrator-only credential binding, and a **partial** browser UI (live listing and read-only probing). Browser profile create/delete and the administrator-only credential lifecycle are delivered (P2C-004–P2C-008); a full evidence-based per-capability matrix and InfluxDB 1.x coverage remain outstanding. The Phase 2 completion workstream P2C-001–P2C-008 was merged into `main` by PR #7. Phase 3 (P3-001–P3-010) is implemented and merged into `main` by PR #8: authorized measurement-level metadata read, read-only Canonical Mapper schema browser, local mapping drafts/validation, and versioned canonical schemas and mapping profiles with approval/history/rollback and safe export. InfluxDB 1.x coverage remains outstanding. Phase 4 (P4-001–P4-007) merged into `main` by PR #9 at `c25b5124c80fa46964dd212a8b50fa613cff3b50` on 2026-10-29; post-merge stabilization P4-008 is **merged by PR #11** at `680e8bc285409787e2c321781833e1abd573a534` on 2026-11-29. PR CI #291 and merge-SHA CI #292 both passed backend/frontend/policy. The Phase 5 architecture gate (P5-001, 2026-11-30) accepted ADR-0004 Option B, ADR-0005 Option B and a restricted Unix domain socket, and records the decision-ready [`docs/contracts/runtime.md`](contracts/runtime.md); **no runtime or agent is implemented** and P5-002–P5-010 are not authorized.
 **Authority:** [IDENTITY.md](../IDENTITY.md) defines product scope, architecture invariants and initial delivery order. This roadmap tracks delivery, not execution authorization.
 
 A checked item reflects repository evidence, not intent. Proposed features and mock workflows are never presented as working connections, deployed runtimes or verified historian reconciliation.
@@ -9,12 +9,12 @@ A checked item reflects repository evidence, not intent. Proposed features and m
 
 | Phase | Outcome | Status |
 | --- | --- | --- |
-| 0 | Repository and engineering foundation | Engineering scaffold merged; ADR-0002/0003 accepted for single-host Registry on 2026-10-21; ADR-0004/0005 still Proposed |
+| 0 | Repository and engineering foundation | Engineering scaffold merged; ADR-0002/0003 accepted for single-host Registry on 2026-10-21; ADR-0004/0005 accepted (Option B each) on 2026-11-30 |
 | 1 | Application shell and labeled mock workflows | Integrated into `main` via PR #3 |
 | 2 | Database Registry and credential references | Mock/interface scope merged in PR #4; isolated InfluxDB 2/3 tests merged in PR #5; operational live Registry backend merged in PR #6 (P2L-001–P2L-007); completion workstream merged in PR #7 (P2C-001–P2C-008, including browser profile and credential writes); per-capability evidence matrix and InfluxDB 1.x coverage remain |
 | 3 | Dual-database Canonical Registry / Taglist Mapper | Complete and merged via PR #8 (P3-001–P3-010): authorized measurement-level GET metadata read verified on the pinned InfluxDB 2 OSS / 3 Core containers (P3-002), read-only dual-profile schema browser (P3-003), mapping drafts/validation (P3-004), and versioned canonical schemas and mapping profiles with approval/history/rollback and safe export (P3-005); integrated acceptance P3-006; InfluxDB 1.x coverage remains outstanding |
-| 4 | Visual Pipeline Designer and TOML validation | Merged into `main` via PR #9 (P4-001–P4-007, merge `c25b5124`, 2026-10-29); post-merge stabilization P4-008 is in progress on `phase-4/post-merge-stabilization` and is not merged (CI run 40967725899 registry concurrency failure reproduced and corrected to 404 `profile-not-found`) |
-| 5 | Isolated Telegraf Runtime Manager | Not started |
+| 4 | Visual Pipeline Designer and TOML validation | Merged into `main` via PR #9 (P4-001–P4-007, merge `c25b5124`, 2026-10-29); post-merge stabilization P4-008 merged by PR #11 at `680e8bc285409787e2c321781833e1abd573a534` on 2026-11-29 (CI #291 and merge-SHA CI #292 passed) |
+| 5 | Isolated Telegraf Runtime Manager | Architecture gate accepted 2026-11-30 (P5-001): ADR-0004 Option B, ADR-0005 Option B, restricted Unix domain socket, decision-ready runtime contract. **No runtime or agent implemented**; P5-002–P5-010 not authorized |
 | 6 | Independent historian synchronizer and block explorer | Not started |
 | 7 | Production security, interoperability and packaging validation | Not started |
 
@@ -32,7 +32,7 @@ Phases identify primary delivery order, not permission to postpone baseline auth
 
 ### Remaining
 - [x] Define versioned API/domain contracts for connections, credential references, capability probes, canonical schemas, mapping profiles, runtime/revisions, sync jobs/blocks and audit events. ([`docs/contracts/README.md`](contracts/README.md))
-- [x] Prepare decision-ready **Proposed** ADRs for the outstanding architectural choices (metadata store, secret-store integration, host-agent privilege boundary, initial packaging): [`docs/adr/0002`](adr/0002-metadata-store-selection.md)–[`0005`](adr/0005-initial-production-packaging.md). ADR-0002 and ADR-0003 were human-accepted on 2026-10-21 for single-host SQLite and backend-only envelope encryption with separate key custody/rotation. ADR-0004 and ADR-0005 remain Proposed.
+- [x] Prepare decision-ready **Proposed** ADRs for the outstanding architectural choices (metadata store, secret-store integration, host-agent privilege boundary, initial packaging): [`docs/adr/0002`](adr/0002-metadata-store-selection.md)–[`0005`](adr/0005-initial-production-packaging.md). ADR-0002 and ADR-0003 were human-accepted on 2026-10-21 for single-host SQLite and backend-only envelope encryption with separate key custody/rotation. ADR-0004 (Option B, separate restricted host agent) and ADR-0005 (Option B, single Go image serving the SPA) were human-accepted on 2026-11-30; implementation remains outstanding.
 - [x] Select and pin exact application/toolchain dependency versions; commit lockfiles and checksums as applicable. (Go 1.27.3; `ui/package-lock.json`; see [`docs/DEVELOPMENT.md`](DEVELOPMENT.md))
 - [x] Establish CI checks (format, lint, build, tests, version-policy and secret safety). ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 - [x] Establish local mock data, test fixtures and isolated development environments without real historian writes. ([`docs/DEVELOPER_SETUP.md`](DEVELOPER_SETUP.md))
@@ -41,6 +41,8 @@ Phases identify primary delivery order, not permission to postpone baseline auth
 **Exit criteria:** foundational contracts are reviewable; reproducible builds/tests and CI exist for the created scaffold; missing architectural decisions needed for the next phase are resolved explicitly. No live deployment is implied.
 
 > **Architecture update (2026-10-21):** ADR-0002 (SQLite single-host metadata) and ADR-0003 (backend-only envelope encryption with separate key custody and rotation) are Accepted. Host-agent privilege boundary ADR-0004 and production packaging ADR-0005 remain Proposed; do not imply they are resolved.
+
+> **Architecture update (2026-11-30):** ADR-0004 (Option B, separate restricted host agent) and ADR-0005 (Option B, single Go API image serving the built SPA) are now **Accepted**, with a restricted Unix domain socket transport. The decision-ready runtime and agent contract is [`docs/contracts/runtime.md`](contracts/runtime.md). Neither ADR is implemented, and P5-002–P5-010 are not authorized.
 
 ## Phase 1 — Application shell and mock workflows
 
@@ -52,7 +54,7 @@ Phases identify primary delivery order, not permission to postpone baseline auth
 
 **Exit criteria:** the SPA builds and runs locally; each module is navigable; all sample data is visibly labeled; no mock action performs deployment, credential mutation or historian writes.
 
-> **Integrated status (PR #3):** P1-001–P1-005 were verified and merged into `main` at `938845f1b2e121e0e36929359574b9b7ee679522`. Responsive visual and screen-reader behavior still require real-browser checks. Mock permission states do not enforce authorization. ADR-0002 and ADR-0003 were accepted later, on 2026-10-21; ADR-0004 and ADR-0005 remain Proposed.
+> **Integrated status (PR #3):** P1-001–P1-005 were verified and merged into `main` at `938845f1b2e121e0e36929359574b9b7ee679522`. Responsive visual and screen-reader behavior still require real-browser checks. Mock permission states do not enforce authorization. ADR-0002 and ADR-0003 were accepted later, on 2026-10-21; ADR-0004 and ADR-0005 were accepted on 2026-11-30 (see the Phase 5 gate record).
 
 ## Phase 2 — Database Registry and credential references
 
@@ -131,15 +133,15 @@ P3-001 added a correction to the "POST-only query" premise: a read-only GET surv
 > lifecycle only: catalog editing, deterministic read-only TOML preview,
 > draft/approval/history and graph↔manual snapshot transitions, plus fail-closed
 > compilation of approved Phase 3 mapping references. Post-merge stabilization
-> P4-008 is in progress on `phase-4/post-merge-stabilization` and is **not
-> merged**: CI run 40967725899 failed the authorized schema-read concurrency
-> test, and P4-008-01/02 reproduced the read-side profile/binding race and
-> corrected the concurrently deleted profile case to 404 `profile-not-found`
-> instead of 403 `credential-not-bound`, with regression and race tests passing
-> on the branch. The pipeline page does not edit a mapping pin, and unit scaling
-> and tag filters remain unsupported. No phase deploys a runtime, restarts
-> Telegraf or writes a historian; those remain Phase 5/6 work. Human PR review
-> and merge of the stabilization branch are pending.
+> P4-008 is **merged by PR #11** at
+> `680e8bc285409787e2c321781833e1abd573a534` on 2026-11-29: the authorized
+> schema-read concurrency failure in CI run 40967725899 was reproduced as a
+> read-side profile/binding race and corrected so a concurrently deleted profile
+> returns 404 `profile-not-found` instead of 403 `credential-not-bound`, with
+> regression and race tests. PR CI #291 and merge-SHA CI #292 passed
+> backend/frontend/policy. The pipeline page does not edit a mapping pin, and
+> unit scaling and tag filters remain unsupported. No phase deploys a runtime,
+> restarts Telegraf or writes a historian; those remain Phase 5/6 work.
 
 ## Phase 5 — Isolated Telegraf Runtime Manager
 
@@ -150,6 +152,20 @@ P3-001 added a correction to the "POST-only query" premise: a read-only GET surv
 - [ ] Validate authorized deployment previews and ensure unrelated collectors remain uninterrupted.
 
 **Exit criteria:** independent runtime deploy/restart/rollback and failure isolation are verified in a non-production environment.
+
+> **Status (P5-001, 2026-11-30): architecture gate accepted; no implementation.**
+> The human accepted ADR-0004 Option B (separate restricted host agent),
+> ADR-0005 Option B (single Go API image serving the built SPA) and a restricted
+> Unix domain socket transport. [`docs/contracts/runtime.md`](contracts/runtime.md)
+> records the decision-ready contract for runtime ownership, immutable revision
+> and mapping pins, desired/observed state, operation identity and idempotency,
+> concurrency and recovery, rollback, bounded logs/stats, resource limits,
+> RBAC/audit, socket peer authentication, the operation allow-list, explicit
+> denials, protected secret delivery, the leakage model, digest verification and
+> an isolated synthetic acceptance plan. No agent, runtime route, container
+> operation or UI exists. The proposed P5-002–P5-010 sequence is recorded in
+> [`planning/phase-5/README.md`](../planning/phase-5/README.md) and is **not
+> authorized**; the open decisions in contract §17 must be resolved first.
 
 ## Phase 6 — Historian synchronizer and time-block explorer
 
@@ -184,4 +200,4 @@ P3-001 added a correction to the "POST-only query" premise: a read-only GET surv
 
 Telegraf Toolkit manages official Telegraf runtimes, mapping and historian reconciliation; it does not replace Telegraf or InfluxDB. Live collection and historical repair have independent lifecycles; schema/mapping save actions never imply deployment or repair. Actual support is determined by probed capabilities, not optimistic version labels.
 
-Accepted for the initial single-host Registry: SQLite metadata and envelope-encrypted secret storage (ADR-0002/0003). Open decisions: host-agent privilege interface, production packaging, and later adapters/multi-host support. Exact dependency versions must be chosen and pinned when scaffolding, not invented in documentation.
+Accepted for the initial single-host Registry: SQLite metadata and envelope-encrypted secret storage (ADR-0002/0003). Accepted on 2026-11-30: the host-agent privilege boundary is Option B (separate restricted host agent) and initial packaging is Option B (single Go image serving the SPA), with a restricted Unix domain socket. Open decisions: agent protocol details and privilege model, runtime role mapping, capacity/device/log policy, base images and production digests, and later adapters/multi-host support. Exact dependency versions must be chosen and pinned when scaffolding, not invented in documentation.

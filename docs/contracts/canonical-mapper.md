@@ -141,7 +141,9 @@ A Phase 3 task may start when it states:
 - The dependency-inspection view (which pipelines and jobs use a profile).
 - Fine-grained, per-connection or per-site authorization; the Registry is
   role-based only.
-- Runtime secret delivery and the host-agent boundary (ADR-0004, **Proposed**).
+- Runtime secret delivery and the host-agent boundary (ADR-0004, accepted
+  2026-11-30 as Option B and **not implemented**; see
+  [`docs/contracts/runtime.md`](runtime.md)).
 
 ## 8. Decision (approved; implemented by P3-002)
 

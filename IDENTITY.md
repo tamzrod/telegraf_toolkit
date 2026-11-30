@@ -4,7 +4,7 @@
 **Name:** Telegraf Toolkit  
 **Repository:** https://github.com/tamzrod/telegraf_toolkit  
 **Tagline:** Configure. Map. Synchronize.  
-**Status:** Early implementation. The Phase 0 toolchain, the Phase 1 application shell and the Phase 2 Database Registry backend are implemented and merged into `main`; the pipeline designer, canonical mapper, synchronizer, runtime management and production packaging remain design-only. Delivery status is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md).  
+**Status:** Early implementation. The Phase 0 toolchain, the Phase 1 application shell, the Phase 2 Database Registry backend, the Phase 3 Canonical Mapper and Phase 4 pipeline designer (P4-001–P4-008, merged by PR #11) are implemented and merged into `main`; the synchronizer, runtime management and production packaging remain design-only. The Phase 5 architecture gate accepted ADR-0004 Option B (separate restricted host agent), ADR-0005 Option B (single Go image serving the SPA) and a restricted Unix domain socket on 2026-11-30, and records a decision-ready runtime contract; no runtime or agent is implemented and P5-002–P5-010 are not authorized. Delivery status is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md).  
 **License:** Apache License 2.0.
 
 Telegraf Toolkit is an open-source, browser-based management and configuration platform for Telegraf, with canonical data mapping and cross-version InfluxDB historical synchronization.
@@ -43,7 +43,7 @@ Telegraf Toolkit is an open-source, browser-based management and configuration p
 - **API state:** TanStack Query.
 - **Backend direction:** Go API and background workers.
 - **Deployment:** Toolkit management application separately deployed from isolated Compose-managed official Telegraf runtime containers.
-- **Still to decide:** Exact package versions (pin when scaffolding), metadata store selection, host-agent interface, production packaging, and concrete plugin adapters.
+- **Still to decide:** Concrete base images and production image digests, signature/provenance tooling, the agent privilege model and protocol details, and concrete plugin adapters. Metadata store (ADR-0002), secret store (ADR-0003), the host-agent boundary (ADR-0004 Option B) and initial packaging (ADR-0005 Option B) are decided.
 
 ## Primary user workflows
 
