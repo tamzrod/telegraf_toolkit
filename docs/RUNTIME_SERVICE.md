@@ -122,6 +122,52 @@ change and a separate human authorization. Containers run non-privileged, with
 all capabilities dropped, `no-new-privileges`, a read-only root filesystem and
 exactly one read-only configuration bind.
 
+## Runtime API and RBAC (P5-008)
+
+`internal/runtimeapi` exposes the lifecycle surface over HTTP. It is mounted only
+when the API process is given a token file, a host-agent socket and a
+human-reviewed runtime policy file; without all three, no runtime route exists
+and a request answers 404. Authentication is a bearer token resolved to a
+principal; authorization is one exact permission per route, checked on the
+server.
+
+| Route | Method | Permission |
+| --- | --- | --- |
+| `/api/v1/runtimes` | GET | `runtime.read` |
+| `/api/v1/runtimes` | POST (create) | `runtime.deploy` |
+| `/api/v1/runtimes/{id}` | GET | `runtime.read` |
+| `/api/v1/runtimes/{id}` | DELETE | `runtime.remove` |
+| `/api/v1/runtimes/{id}/deploy` | POST | `runtime.deploy` |
+| `/api/v1/runtimes/{id}/rollback` | POST | `runtime.deploy` |
+| `/api/v1/runtimes/{id}/{start,stop,restart}` | POST | `runtime.control` |
+| `/api/v1/runtimes/{id}/logs` | GET | `runtime.logs` |
+| `/api/v1/runtimes/{id}/stats` | GET | `runtime.logs` |
+| `/api/v1/runtimes/{id}/audit` | GET | `audit.read` |
+
+A deployment or rollback that names credential references additionally requires
+`runtime.secret.bind`, which only the administrator role holds. A request that
+binds a plan without it is refused before any reference is resolved.
+
+Scope is the installation's own agent. A runtime recorded for another agent is
+answered `runtime-not-found`, identical to a runtime that does not exist, so a
+caller cannot probe outside its scope; the list route omits such runtimes.
+`POST /api/v1/runtimes/{id}/deploy` on an unknown id is a 404 and never creates a
+runtime, so the only way to create one is the collection route.
+
+Every mutating route requires an `Idempotency-Key` header. A replay of the same
+key by the same principal returns the original operation and performs no second
+side effect; the same key with different inputs is a 409. Because a create mints
+its runtime id on the server, the replay of a create is recognised by the key
+alone and returns the runtime the first attempt created. A mutating request
+carries `expected_generation`, so a caller working from stale state is refused
+rather than overwriting a newer deployment.
+
+Read models never carry rendered configuration or a credential value. An agent
+error is answered with a stable code and a fixed message, never the agent's own
+text, an internal error string or a host path. Every refusal is recorded in the
+runtime audit trail with the actor, the permission and the error code, so a
+refused attempt is as visible as a completed one.
+
 ## What the service deliberately does not do
 
 - It does not choose an image: the image and the budgets are installation
@@ -146,3 +192,14 @@ in-flight work unknown without re-execution, report-only reconciliation,
 independent runtimes, lifecycle operations with audit correlation, bounded logs
 and stats pass-through, and absence of rendered configuration in the metadata
 database.
+
+`go test ./internal/runtimeapi/` drives the real HTTP surface against a real
+metadata store and a real agent server over a real Unix domain socket. It proves
+that every route refuses an anonymous request without reaching the agent, that
+each role is refused exactly the permissions it lacks and that each refusal is
+audited, that a secret plan needs `runtime.secret.bind` and is never resolved
+without it, that a runtime belonging to another agent is indistinguishable from
+one that does not exist, that a create replay returns the original operation with
+one side effect, that a mutation without an idempotency key is refused, that log
+bounds are clamped and an out-of-range bound is refused, that an agent error is
+sanitized, and that a deploy to an unknown id does not create a runtime.

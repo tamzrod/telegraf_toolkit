@@ -386,6 +386,23 @@ func (r *RuntimeRepository) OperationByIdempotencyKey(ctx context.Context, reque
 	return op, true, nil
 }
 
+// OperationByRequestKey returns the operation a principal already recorded for
+// an idempotency key, across runtimes. A create mints its runtime id on the
+// server, so the replay of a create is only recognisable by the key alone.
+func (r *RuntimeRepository) OperationByRequestKey(ctx context.Context, requestedBy, key string) (runtimecontract.Operation, bool, error) {
+	row := r.db.QueryRowContext(ctx, runtimeOperationSelect+`
+		WHERE requested_by = ? AND idempotency_key = ?
+		ORDER BY requested_at DESC, operation_id LIMIT 1`, requestedBy, key)
+	op, err := scanOperation(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return runtimecontract.Operation{}, false, nil
+	}
+	if err != nil {
+		return runtimecontract.Operation{}, false, err
+	}
+	return op, true, nil
+}
+
 // ListOperations returns a runtime's operations newest first.
 func (r *RuntimeRepository) ListOperations(ctx context.Context, runtimeID string) ([]runtimecontract.Operation, error) {
 	rows, err := r.db.QueryContext(ctx, runtimeOperationSelect+`

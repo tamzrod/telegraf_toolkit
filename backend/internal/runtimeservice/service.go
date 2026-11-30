@@ -465,6 +465,83 @@ func (s *Service) Reconcile(ctx context.Context) ([]DriftReport, error) {
 	return reports, nil
 }
 
+// Snapshot is one runtime's read model: its accepted desired state, the last
+// observation the agent reported (if any) and its operation records.
+type Snapshot struct {
+	Desired     runtimecontract.DesiredState
+	Observation *runtimecontract.Observation
+	Operations  []runtimecontract.Operation
+}
+
+// Snapshot returns one runtime's read model. An unknown runtime is a
+// runtime-not-found error; it never reports an empty or invented state.
+func (s *Service) Snapshot(ctx context.Context, runtimeID string) (Snapshot, error) {
+	desired, err := s.runtimes.Desired(ctx, runtimeID)
+	if err != nil {
+		return Snapshot{}, mapStoreError(err)
+	}
+	snapshot := Snapshot{Desired: desired}
+	observation, found, err := s.runtimes.Observation(ctx, runtimeID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if found {
+		snapshot.Observation = &observation
+	}
+	operations, err := s.runtimes.ListOperations(ctx, runtimeID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	snapshot.Operations = operations
+	return snapshot, nil
+}
+
+// List returns every runtime this installation knows, ordered by runtime id.
+func (s *Service) List(ctx context.Context) ([]Snapshot, error) {
+	desired, err := s.runtimes.ListDesired(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Snapshot, 0, len(desired))
+	for _, item := range desired {
+		snapshot := Snapshot{Desired: item}
+		observation, found, err := s.runtimes.Observation(ctx, item.RuntimeID)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			snapshot.Observation = &observation
+		}
+		out = append(out, snapshot)
+	}
+	return out, nil
+}
+
+// Audit returns the recorded audit events for one runtime.
+func (s *Service) Audit(ctx context.Context, runtimeID string) ([]metadatastore.RuntimeAuditEvent, error) {
+	if _, err := s.runtimes.Desired(ctx, runtimeID); err != nil {
+		return nil, mapStoreError(err)
+	}
+	return s.runtimes.ListAudit(ctx, runtimeID)
+}
+
+// RecordDenial records a refused request. The API calls it for every permission
+// or scope denial so a refused attempt is as visible as a completed one; a
+// failure to record never turns a denial into an allow.
+func (s *Service) RecordDenial(ctx context.Context, actor, permission, runtimeID, operationID, errorCode string) {
+	_ = s.runtimes.RecordAudit(ctx, metadatastore.RuntimeAuditEvent{
+		Actor: actor, Permission: permission, RuntimeID: runtimeID, OperationID: operationID,
+		Outcome: metadatastore.AuditDenied, ErrorCode: errorCode, At: s.now(),
+	})
+}
+
+// PriorOperation returns the operation a principal already recorded for an
+// idempotency key, whichever runtime it belongs to. A create mints its runtime
+// id on the server, so a retried create is recognised by the key alone.
+func (s *Service) PriorOperation(ctx context.Context, actor, key string) (runtimecontract.Operation, bool, error) {
+	return s.runtimes.OperationByRequestKey(ctx, actor, key)
+}
+
 // Recover reconciles operation records after an API restart or reboot. Nothing
 // is re-executed: an interrupted side effect becomes unknown, and an
 // undispatched one is cancelled.

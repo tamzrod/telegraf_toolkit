@@ -9,16 +9,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/authz"
+	"github.com/tamzrod/telegraf_toolkit/backend/internal/hostagent"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/httpapi"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/liveprobe"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/mappingcompile"
@@ -27,6 +31,9 @@ import (
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/pipelineservice"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/registryapi"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/registryservice"
+	"github.com/tamzrod/telegraf_toolkit/backend/internal/runtimeapi"
+	"github.com/tamzrod/telegraf_toolkit/backend/internal/runtimecontract"
+	"github.com/tamzrod/telegraf_toolkit/backend/internal/runtimeservice"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/secretstore"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/version"
 )
@@ -42,15 +49,18 @@ func main() {
 	keyPath := flag.String("key-file", "", "path to the externally provisioned master key file (ADR-0003)")
 	tokenPath := flag.String("token-file", "", "path to the externally provisioned authentication token file")
 	allowTestProbe := flag.Bool("allow-test-probe-policy", false, "allow the loopback/insecure-TLS capability-probe policy (isolated test harness only; never a production default)")
+	agentSocket := flag.String("runtime-agent-socket", "", "path to the host agent Unix domain socket (runtime routes are disabled without it)")
+	policyPath := flag.String("runtime-policy", "", "path to the human-reviewed runtime platform policy file (runtime routes are disabled without it)")
 	flag.Parse()
 
 	registry, store := openRegistry(*storePath, *keyPath)
 	api := openRegistryAPI(registry, *tokenPath, *allowTestProbe)
 	pipelines := openPipelineAPI(store, *tokenPath)
+	runtimes := openRuntimeAPI(store, *tokenPath, *agentSocket, *policyPath)
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           httpapi.HandlerWithRegistry(registry, api, pipelines),
+		Handler:           httpapi.HandlerWithAPIs(registry, httpapi.APIs{Registry: api, Pipelines: pipelines, Runtimes: runtimes}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -138,6 +148,98 @@ func attachSecretStore(service *registryservice.Service, store *metadatastore.St
 	}
 	service.WithSecretStore(secrets)
 	log.Printf("secret store ready (active key %s)", keyring.ActiveKeyID())
+}
+
+// openRuntimeAPI builds the authorized runtime API. It requires a metadata
+// store, an authentication token file, a host-agent socket and a human-reviewed
+// platform policy file; without all four it returns nil so no runtime route is
+// registered and there is no anonymously reachable runtime surface.
+//
+// The platform policy fixes the image, budgets and log retention for the whole
+// installation (section 9): a caller never chooses them and this process never
+// invents them.
+func openRuntimeAPI(store *metadatastore.Store, tokenPath, agentSocket, policyPath string) *runtimeapi.API {
+	if store == nil || tokenPath == "" || agentSocket == "" || policyPath == "" {
+		if store != nil {
+			log.Printf("runtime routes disabled: token file, agent socket and runtime policy are all required")
+		}
+		return nil
+	}
+	authenticator, err := authz.LoadTokenFile(tokenPath)
+	if err != nil {
+		log.Printf("runtime routes disabled: authentication token file unavailable")
+		return nil
+	}
+	policy, err := loadRuntimePolicy(policyPath)
+	if err != nil {
+		log.Printf("runtime routes disabled: %v", err)
+		return nil
+	}
+	revisions := runtimeservice.StoreResolver{
+		Pipelines: store.Pipelines(),
+		Mappings:  store.MappingProfiles(),
+		Schemas:   store.CanonicalSchemas(),
+	}
+	if compiler := mappingcompile.New(store.MappingProfiles(), store.CanonicalSchemas()); compiler != nil {
+		pipelines := pipelineservice.New(store.Pipelines())
+		pipelines.SetMappingCompiler(compiler)
+		revisions.Compiler = pipelines
+	}
+	service, err := runtimeservice.New(
+		revisions,
+		store.Runtimes(),
+		hostagent.NewClient(agentSocket, 30*time.Second),
+		policy.platform,
+	)
+	if err != nil {
+		log.Printf("runtime routes disabled: %v", err)
+		return nil
+	}
+	api, err := runtimeapi.New(service, authenticator, policy.AgentID)
+	if err != nil {
+		log.Printf("runtime routes disabled: %v", err)
+		return nil
+	}
+	log.Printf("runtime routes ready (agent %s)", policy.AgentID)
+	return api
+}
+
+// runtimePolicy is the installation's fixed runtime policy, provisioned as a
+// human-reviewed file (P5-010 packages it).
+type runtimePolicy struct {
+	AgentID       string                         `json:"agent_id"`
+	Image         string                         `json:"image"`
+	Budget        runtimecontract.ResourceBudget `json:"budget"`
+	RestartPolicy runtimecontract.RestartPolicy  `json:"restart_policy"`
+	LogBudget     runtimecontract.LogBudget      `json:"log_budget"`
+	platform      runtimeservice.Platform
+}
+
+// loadRuntimePolicy reads and validates the policy file. Every value is checked
+// by the service's own validation, so an incomplete or unsafe policy leaves the
+// runtime routes off rather than serving with a partial policy.
+func loadRuntimePolicy(path string) (runtimePolicy, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return runtimePolicy{}, fmt.Errorf("read runtime policy: %w", err)
+	}
+	var policy runtimePolicy
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&policy); err != nil {
+		return runtimePolicy{}, fmt.Errorf("parse runtime policy: %w", err)
+	}
+	if strings.TrimSpace(policy.AgentID) == "" {
+		return runtimePolicy{}, errors.New("runtime policy has no agent identity")
+	}
+	image, err := runtimecontract.ParseImageReference(policy.Image)
+	if err != nil {
+		return runtimePolicy{}, fmt.Errorf("runtime policy image: %w", err)
+	}
+	policy.platform = runtimeservice.Platform{
+		Image: image, Budget: policy.Budget, RestartPolicy: policy.RestartPolicy, LogBudget: policy.LogBudget,
+	}
+	return policy, nil
 }
 
 // openRegistryAPI builds the authorized Registry API. It requires both a

@@ -16,6 +16,7 @@ import (
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/pipelineapi"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/registryapi"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/registryservice"
+	"github.com/tamzrod/telegraf_toolkit/backend/internal/runtimeapi"
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/version"
 )
 
@@ -60,6 +61,20 @@ func Handler() http.Handler {
 // HandlerWithRegistry returns the HTTP handler with an optional Registry
 // service and an optional pipeline API. Passing nil keeps that surface off.
 func HandlerWithRegistry(registry *registryservice.Service, api *registryapi.API, pipelines *pipelineapi.API) http.Handler {
+	return HandlerWithAPIs(registry, APIs{Registry: api, Pipelines: pipelines})
+}
+
+// APIs collects the authorized surfaces mounted on the handler. A nil surface
+// registers no route, so an unconfigured installation exposes none of its data.
+type APIs struct {
+	Registry  *registryapi.API
+	Pipelines *pipelineapi.API
+	Runtimes  *runtimeapi.API
+}
+
+// HandlerWithAPIs returns the HTTP handler with the supplied authorized
+// surfaces. Registry status is reported only when a Registry service is given.
+func HandlerWithAPIs(registry *registryservice.Service, apis APIs) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
@@ -105,11 +120,14 @@ func HandlerWithRegistry(registry *registryservice.Service, api *registryapi.API
 	// The authorized Registry data routes are registered only when an API with
 	// an authenticator is supplied. Without one, no data route exists at all, so
 	// there is no anonymously reachable registry surface.
-	if api != nil {
-		api.Register(mux)
+	if apis.Registry != nil {
+		apis.Registry.Register(mux)
 	}
-	if pipelines != nil {
-		pipelines.Register(mux)
+	if apis.Pipelines != nil {
+		apis.Pipelines.Register(mux)
+	}
+	if apis.Runtimes != nil {
+		apis.Runtimes.Register(mux)
 	}
 
 	return mux

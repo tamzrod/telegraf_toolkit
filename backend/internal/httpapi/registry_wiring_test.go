@@ -19,6 +19,24 @@ import (
 // TestRegistryDataRoutesRequireAuthentication proves the wired handler denies an
 // anonymous request to a Registry data route, so no anonymously writable
 // endpoint exists end to end.
+// TestRuntimeRoutesAbsentWithoutRuntimeAPI proves an installation without a
+// runtime API mounts no runtime route, so nothing is anonymously reachable.
+func TestRuntimeRoutesAbsentWithoutRuntimeAPI(t *testing.T) {
+	handler := HandlerWithAPIs(nil, APIs{})
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/runtimes", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("unconfigured runtimes route = %d, want 404", response.Code)
+	}
+	request = httptest.NewRequest(http.MethodPost, "/api/v1/runtimes/rt-a/deploy", nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("unconfigured deploy route = %d, want 404", response.Code)
+	}
+}
+
 func TestRegistryDataRoutesRequireAuthentication(t *testing.T) {
 	dir := t.TempDir()
 	store, err := metadatastore.Open(context.Background(), metadatastore.Options{Path: filepath.Join(dir, "metadata.db")})

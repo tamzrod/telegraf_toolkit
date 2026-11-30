@@ -58,6 +58,17 @@ const (
 	PermPipelineRead    Permission = "pipeline.read"
 	PermPipelineWrite   Permission = "pipeline.write"
 	PermPipelineApprove Permission = "pipeline.approve"
+	// Runtime permissions (docs/contracts/runtime.md section 10). They are
+	// deliberately distinct so no role gains a runtime capability it does not
+	// need: reading state, reading logs, deploying configuration, controlling a
+	// running collector, removing a runtime and approving a secret plan are six
+	// different authorities.
+	PermRuntimeRead       Permission = "runtime.read"
+	PermRuntimeLogs       Permission = "runtime.logs"
+	PermRuntimeDeploy     Permission = "runtime.deploy"
+	PermRuntimeControl    Permission = "runtime.control"
+	PermRuntimeRemove     Permission = "runtime.remove"
+	PermRuntimeSecretBind Permission = "runtime.secret.bind"
 )
 
 // rolePermissions maps a role to its granted permissions. The map is the single
@@ -68,10 +79,19 @@ const (
 // reference with a profile endpoint/scope. It is deliberately administrator-only:
 // a configurator can write profiles but must not be able to attach another
 // principal's stored secret to a profile it controls (P2L-007).
+//
+// Runtime permissions follow the same least-privilege reading of
+// docs/contracts/runtime.md section 10 (decided under the 2026-11-30
+// authorization, documented in docs/RUNTIME_SERVICE.md): a viewer reads state,
+// an operator reads logs and controls a running collector but cannot change its
+// configuration, a configurator deploys and rolls back but cannot start, stop or
+// remove, and only an administrator removes a runtime or approves a secret plan.
+// No role receives a permission it does not need for its stated job.
 var rolePermissions = map[Role]map[Permission]bool{
 	RoleViewer: {
 		PermProfileRead:  true,
 		PermPipelineRead: true,
+		PermRuntimeRead:  true,
 	},
 	RoleOperator: {
 		PermProfileRead:    true,
@@ -79,6 +99,9 @@ var rolePermissions = map[Role]map[Permission]bool{
 		PermSchemaRead:     true,
 		PermCredentialRead: true,
 		PermPipelineRead:   true,
+		PermRuntimeRead:    true,
+		PermRuntimeLogs:    true,
+		PermRuntimeControl: true,
 	},
 	RoleConfigurator: {
 		PermProfileRead:    true,
@@ -88,6 +111,9 @@ var rolePermissions = map[Role]map[Permission]bool{
 		PermCredentialRead: true,
 		PermPipelineRead:   true,
 		PermPipelineWrite:  true,
+		PermRuntimeRead:    true,
+		PermRuntimeLogs:    true,
+		PermRuntimeDeploy:  true,
 	},
 	RoleAdministrator: {
 		PermProfileRead:       true,
@@ -106,6 +132,12 @@ var rolePermissions = map[Role]map[Permission]bool{
 		PermPipelineRead:      true,
 		PermPipelineWrite:     true,
 		PermPipelineApprove:   true,
+		PermRuntimeRead:       true,
+		PermRuntimeLogs:       true,
+		PermRuntimeDeploy:     true,
+		PermRuntimeControl:    true,
+		PermRuntimeRemove:     true,
+		PermRuntimeSecretBind: true,
 	},
 }
 
