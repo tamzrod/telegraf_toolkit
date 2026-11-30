@@ -409,6 +409,43 @@ func (r *RuntimeRepository) ListOperations(ctx context.Context, runtimeID string
 	return out, nil
 }
 
+// InsertOperation records a lifecycle operation that does not change desired
+// state (start, stop, restart, remove). It applies the same idempotency and
+// single-in-flight rules as a desired-state write: a replayed key with the same
+// fingerprint returns the original operation, and a second mutating operation
+// while one is in flight is refused.
+func (r *RuntimeRepository) InsertOperation(ctx context.Context, op runtimecontract.Operation) (runtimecontract.Operation, error) {
+	if !op.Kind.Mutating() {
+		return runtimecontract.Operation{}, fmt.Errorf("operation kind %q is not a mutating lifecycle operation", op.Kind)
+	}
+	if op.State == "" {
+		op.State = runtimecontract.OpAccepted
+	}
+	if err := op.Validate(); err != nil {
+		return runtimecontract.Operation{}, err
+	}
+	var result runtimecontract.Operation
+	err := r.inTx(ctx, func(tx *sql.Tx) error {
+		replayed, ok, err := replayOperation(ctx, tx, op)
+		if err != nil {
+			return err
+		}
+		if ok {
+			result = replayed
+			return nil
+		}
+		if err := assertNoInFlight(ctx, tx, op.RuntimeID); err != nil {
+			return err
+		}
+		if err := insertOperation(ctx, tx, op); err != nil {
+			return err
+		}
+		result = op
+		return nil
+	})
+	return result, err
+}
+
 // OperationTransition is one state change of an operation record.
 type OperationTransition struct {
 	// FromStates constrains the transition. An operation not in one of these

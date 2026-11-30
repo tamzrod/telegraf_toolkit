@@ -1,0 +1,86 @@
+# Runtime service
+
+Status: **Implemented (P5-005).** The HTTP API is P5-008 and the UI is P5-009.
+
+Authority: [`docs/contracts/runtime.md`](contracts/runtime.md) §4–§7,
+[`docs/adr/0004-host-agent-privilege-boundary.md`](adr/0004-host-agent-privilege-boundary.md)
+(Accepted, Option B), and the consolidated human authorization of 2026-11-30.
+
+The service is `backend/internal/runtimeservice`. It is the only component that
+turns an approved revision into a desired state and asks the agent to act. It
+never talks to Docker, never compiles a mapping into a runtime, and never holds a
+secret value: it passes credential *references*, and the value is resolved later
+by P5-006.
+
+## Deploy pipeline
+
+1. **Resolve the revision.** Only an `approved` pipeline revision is accepted.
+   The resolver renders the exact configuration bytes and verifies every mapping
+   pin it cites: the mapping profile revision must exist, be approved, match the
+   cited content hash, and its canonical schema revision must exist. A missing
+   pin is `pins-missing`; a changed pin is `pin-mismatch`. Nothing is written.
+2. **Idempotency.** The operation record for `(actor, runtime, key)` is read
+   first. A recorded key with the same request fingerprint is replayed with no
+   second side effect; a recorded key with different inputs is `conflict`.
+3. **Fence and record.** The new generation is `current + 1`. The desired state,
+   its pins and the operation record commit in one transaction, with a
+   compare-and-swap on the generation the caller read. A second mutating
+   operation while one is in flight is refused.
+4. **Dispatch once.** The agent receives the rendered bytes, their digest, the
+   platform budget, restart policy, log budget and the secret plan.
+5. **Record the outcome.** A converged observation is stored and the operation
+   becomes `succeeded`. A refusal is `failed` with the agent's code. An agent
+   that does not answer is `unknown`, never success.
+
+## Rollback
+
+Rollback is an explicit deploy of an earlier approved revision as a new
+generation. The executor is blue/green, so the previous container keeps running
+until the earlier revision is proven converged; a failed rollback leaves the
+current container untouched and the difference is visible as drift.
+
+## Reconciliation is report-only
+
+`Reconcile` inspects every runtime and reports, per runtime, whether it is
+converged, drifted or unknown. It never deploys, restarts or removes anything.
+Drift requires an operator decision, which is the bounded default adopted on
+2026-11-30.
+
+## Recovery
+
+`Recover` runs at start-up. An operation that was dispatched when the process
+stopped may or may not have taken effect, so it becomes `unknown`. An operation
+that was accepted but never dispatched becomes `cancelled`. Nothing is
+re-executed: the operator inspects the runtime and decides.
+
+## Lifecycle operations
+
+Start, stop, restart and remove are recorded as operations with their own
+idempotency key, dispatched once and audited. They do not change desired state,
+so a runtime removed by an operator keeps its desired record for audit; a later
+deploy is a new generation.
+
+## What the service deliberately does not do
+
+- It does not choose an image: the image and the budgets are installation
+  policy, not request input.
+- It does not pull, build or push an image.
+- It does not read or write a historian.
+- It does not repair drift.
+- It does not store rendered configuration or secret values in the metadata
+  database. A test asserts the database file contains neither.
+
+## Verification
+
+`go test ./internal/runtimeservice/` runs the service against the real metadata
+store and a real agent server over a real Unix domain socket (the executor inside
+the agent is the protocol fake, which never claims a container). It covers:
+create and observation recording, one side effect for a duplicate delivery, a
+reused key with different inputs, an in-flight second mutation, stale
+generation, missing pins, pin mismatch, unapproved revision, a failed
+replacement preserving the observed revision followed by a successful explicit
+rollback, an unreachable agent producing an `unknown` outcome, recovery marking
+in-flight work unknown without re-execution, report-only reconciliation,
+independent runtimes, lifecycle operations with audit correlation, bounded logs
+and stats pass-through, and absence of rendered configuration in the metadata
+database.

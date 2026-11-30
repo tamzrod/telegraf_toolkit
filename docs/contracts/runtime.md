@@ -30,7 +30,8 @@ the isolated official Telegraf collector containers on a **single host**.
 | §9 resource budgets | Implemented (enforced in the container) | `DockerExecutor.createContainer` |
 | §14 rendered configuration handling | Implemented (tmpfs, 0700/0400, read-only mount, best-effort zeroization) | `DockerExecutor.writeRuntimeConfig`/`removeRuntimeConfig` |
 | §15.1 image allow-list and digest verification | Implemented | `hostagent.ImageAllowList`, `testing/runtime/image-allowlist.json` |
-| §4–§7 (runtime service, HTTP API, reconciliation loop) | Not yet implemented | P5-005 |
+| §4–§7 (runtime service: revision and pin validation, deploy, rollback, fencing, idempotency, report-only drift, recovery) | Implemented | `backend/internal/runtimeservice`; decisions in [`RUNTIME_SERVICE.md`](../RUNTIME_SERVICE.md) |
+| §4–§7 (HTTP API) | Not yet implemented | P5-008 |
 | §14 (protected secret delivery and revocation) | Not yet implemented | P5-006 |
 | §15 (API/UI, packaging, full acceptance) | Not yet implemented | P5-008 onward |
 
