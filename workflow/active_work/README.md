@@ -1,16 +1,8 @@
-# Active Work — Phase 5 architecture gate
+# Active Work — Phase 5 full execution
 
-**STATE:** WORK_PACKAGE_READY
-**BRANCH:** `phase-5/runtime-manager`
-**CURRENT:** none
-**NEXT:** none
+**STATE:** IN_PROGRESS
+**BRANCH:** `phase-5/runtime-manager-full`
+**CURRENT:** P5-002.md
+**NEXT:** P5-003.md
 
-P5-001 is verified and archived at
-`archive/active-work/P5-001-architecture-gate-and-phase-4-reconciliation.md`.
-Human authorization 2026-11-30 covered only the architecture gate: ADR-0004
-Option B (separate restricted host agent), ADR-0005 Option B (Go API + SPA
-image), restricted Unix domain socket, single host, no production operations.
-The gate added `docs/contracts/runtime.md` and
-`docs/decisions/phase-5-architecture-gate.md` and reconciled stale status.
-Nothing is implemented. P5-002–P5-010 remain unauthorized planning. No PR was
-created; human PR authority remains.
+P5-001 INTEGRATED via PR #12 at f92d96725d5aa0cd96162166113d0f60c8cbbb5b; CI #296 passed; merge-SHA CI not returned at promotion. Human approved full Phase 5 and runtime contract; see docs/decisions/phase-5-full-execution.md. Ordered queue: P5-002.md, P5-003.md, P5-004.md, P5-005.md, P5-006.md, P5-007.md, P5-008.md, P5-009.md, P5-010.md, P5-011.md. Automatically advance after verified checkpoints. No production operations or agent PR authority.
