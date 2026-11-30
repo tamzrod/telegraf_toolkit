@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "images": [
+    {
+      "reference": "docker.io/library/telegraf@sha256:e91237482edcb054c81571923c6b7cf64f06ed6087a2f9cf0bd3bc2cd8c0ed61",
+      "name": "docker.io/library/telegraf",
+      "digest": "sha256:e91237482edcb054c81571923c6b7cf64f06ed6087a2f9cf0bd3bc2cd8c0ed61",
+      "version": "1.40.1",
+      "platform": "linux/amd64",
+      "source": "docker.io/library/telegraf:1.40.1 index manifest; cross-checked by a local pull (RepoDigest) and 'docker manifest inspect <reference>' on 2026-11-30",
+      "recorded_at": "2026-11-30",
+      "recorded_by": "P5-004 isolated synthetic acceptance run"
+    }
+  ]
+}

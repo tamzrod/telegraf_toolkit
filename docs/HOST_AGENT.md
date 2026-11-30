@@ -1,9 +1,9 @@
 # Restricted host agent
 
-Status: **Implemented for the control skeleton (P5-003).** The Docker executor
-arrives in P5-004. This document records the transport decisions that the
-runtime contract left open as bounded implementation details, so the choices are
-reviewable rather than implicit.
+Status: **Implemented for the control skeleton (P5-003) and the Docker executor
+(P5-004).** The runtime service and API wiring arrive in P5-005. This document
+records the transport decisions that the runtime contract left open as bounded
+implementation details, so the choices are reviewable rather than implicit.
 
 Authority: [`docs/contracts/runtime.md`](contracts/runtime.md) §11–§13,
 [`docs/adr/0004-host-agent-privilege-boundary.md`](adr/0004-host-agent-privilege-boundary.md)
@@ -69,9 +69,99 @@ protocol has no field that could carry them.
 
 | Executor | Use |
 | --- | --- |
-| `UnavailableExecutor` | Default until P5-004. Refuses every container operation with `unavailable`; the agent can still authenticate peers and enforce the allow-list. |
+| `UnavailableExecutor` | Agent build without container control. Refuses every container operation with `unavailable`; the agent can still authenticate peers and enforce the allow-list. |
 | `FakeExecutor` | Protocol-only agent build and tests. Records calls, never touches a container, and reports `executor: "fake"` in capabilities so a fake can never be mistaken for a live one. |
-| Docker executor | P5-004. |
+| `DockerExecutor` | The only component with Docker access (P5-004). See below. |
+
+## Docker executor (P5-004)
+
+`NewDockerExecutor` validates its configuration before the agent listens:
+
+- the image allow-list must parse and every entry must be a digest-pinned
+  `docker.io/library/telegraf` reference at version `1.40.1`;
+- the configuration root must be on a tmpfs (a disk-backed root is refused, so a
+  rendered configuration carrying a secret is never written to disk);
+- the network mode must not be `host` or `container`.
+
+The Docker client is a small HTTP client over the Docker socket. It has no
+generic request method and exposes only image inspect, container
+create/start/stop/restart/remove/inspect/list, logs and stats, so an
+allow-listed operation cannot be widened into a raw Docker proxy.
+
+### Ownership
+
+Every created container carries
+`io.telegraf-toolkit.managed=true`, `runtime-id`, `agent-id`, `generation` and
+`config-digest`. Every lookup filters on `runtime-id`, and every mutation
+re-checks the managed label and the runtime id. A container without the labels
+is never adopted, started, stopped, replaced or removed: `Inspect` reports it as
+`unknown` and unmanaged, and mutations answer `not-found`. A container with the
+managed label but a different runtime id is likewise not "the" container.
+
+### Isolation of a collector container
+
+| Constraint | Value |
+| --- | --- |
+| User | the image's unprivileged `telegraf` account (999:999 by default, `--runtime-user`) |
+| Root filesystem | read-only |
+| Capabilities | all dropped, none added |
+| Privilege escalation | `no-new-privileges:true` |
+| Devices, extra mounts, links, port bindings, host namespaces | none; the request type has no field for them |
+| Host mounts | exactly one: the rendered configuration, `:ro` |
+| Writable paths | a bounded tmpfs at `/tmp` only |
+| Environment | none added; a credential in the environment would be visible through `docker inspect` |
+| Network | the installation's fixed mode (`bridge` by default) |
+| Logs | `local` driver with `max-size` and `max-file` |
+| Limits | memory, memory reservation, nano CPUs, pids limit, open-file ulimit |
+
+### Images
+
+The allow-list lives in `testing/runtime/image-allowlist.json` for the synthetic
+acceptance and is installed to `/etc/telegraf-toolkit/image-allowlist.json`
+(P5-010). Each entry records the reference, name, digest, version, platform,
+provenance source and record date. The executor refuses, in order:
+
+1. a reference that is not digest-pinned (`image-not-allowed`);
+2. a reference not on the allow-list (`image-not-allowed`);
+3. an approved reference that is not present locally (`image-not-allowed`; the
+   agent never pulls);
+4. a local image whose `RepoDigests` do not contain the approved digest
+   (`digest-mismatch`).
+
+The recorded baseline is
+`docker.io/library/telegraf@sha256:e91237482edcb054c81571923c6b7cf64f06ed6087a2f9cf0bd3bc2cd8c0ed61`
+for 1.40.1 on linux/amd64, cross-checked against a local pull and
+`docker manifest inspect`. A test asserts the file still matches the local
+image, so a stale or invented digest fails the suite.
+
+### Create, replace and rollback
+
+`create` writes the configuration to `<config-root>/<runtime>/telegraf.conf`
+(directory `0700`, file `0400`, owned by the runtime account), creates the
+container named `telegraf-toolkit-<runtime>-g<generation>`, starts it, and waits
+for it to be running with the desired configuration digest and image digest and
+to stay running for a settle window. A duplicate create delivery with the same
+generation and digest returns the existing observation instead of a second
+container; a different digest is a `conflict`.
+
+`replace` follows blue/green: it creates and proves generation *n+1* before it
+stops and removes generation *n*. If the new container exits, fails to converge,
+or reports a different digest, the new container is removed and the previous one
+is left untouched and running. A request whose generation is older than the
+container's generation is refused with `stale-generation`.
+
+`remove` refuses a running container (`not-stopped`), then removes the container
+and best-effort zeroizes and deletes the rendered configuration. Zeroization is
+best-effort on tmpfs, not a guarantee.
+
+### Logs and stats
+
+`logs` reads at most the requested tail, clamps the tail and byte budget to the
+agent caps, demultiplexes the Docker log stream, redacts the exact secret values
+resolved for that runtime plus protected references, and marks a capped response
+`truncated`. A follow stream is bounded by `follow_seconds`. `stats` returns one
+non-streaming sample (CPU nanoseconds, memory, pids, network and block I/O) and
+labels a sample older than 30 seconds as `stale`.
 
 ## Running it
 
@@ -88,14 +178,40 @@ hostagent \
 `--allowed-uid` and `--allowed-gid` are mandatory: there is no default identity
 that would grant access.
 
-## Verification (P5-003)
+For the Docker executor add:
 
-`go test ./internal/hostagent/` covers: TCP refusal, abstract-namespace refusal,
-unset peer identity refusal, socket and directory modes, wrong-mode socket
-refusal, non-socket path refusal, unapproved peer refusal with audit, approved
-peer health/capabilities/create dispatch, unknown protocol version, oversized
-frame without body read, every §13 denial with audit, mutating operation without
-a generation, configuration digest mismatch, unpinned image, over-budget
-request, log request clamping, read timeout, socket removal on clean shutdown,
-audit file containing neither secret values nor configuration bytes, and the
-unavailable executor refusing every operation.
+```text
+  --executor docker \
+  --docker-socket /var/run/docker.sock \
+  --image-allowlist /etc/telegraf-toolkit/image-allowlist.json \
+  --config-root /run/telegraf-toolkit/runtimes \
+  --network bridge \
+  --runtime-user 999:999
+```
+
+## Verification
+
+Protocol and allow-list (P5-003), `go test ./internal/hostagent/`: TCP refusal,
+abstract-namespace refusal, unset peer identity refusal, socket and directory
+modes, wrong-mode socket refusal, non-socket path refusal, unapproved peer
+refusal with audit, approved peer health/capabilities/create dispatch, unknown
+protocol version, oversized frame without body read, every §13 denial with
+audit, mutating operation without a generation, configuration digest mismatch,
+unpinned image, over-budget request, log request clamping, read timeout, socket
+removal on clean shutdown, audit file containing neither secret values nor
+configuration bytes, and the unavailable executor refusing every operation.
+
+Docker executor (P5-004), `TELEGRAF_TOOLKIT_DOCKER_TESTS=1 go test
+./internal/hostagent/` on a disposable isolated synthetic host: full lifecycle
+(create, inspect constraints, logs showing `Starting Telegraf 1.40.1`, stats,
+refusal to remove a running runtime, stop, start, restart, remove, unknown
+afterwards); unmanaged container never adopted, started, stopped, restarted or
+removed; tag, unapproved digest and unapproved repository refused; forged digest
+refused; broken replacement leaves the old container running and the successful
+replacement removes it; stale generation refused; log tail and byte caps with
+`truncated`; allow-list digest matching the local image; per-runtime secret
+redaction and forgetting.
+
+Additional non-Docker tests: allow-list validation (tag, repository, version,
+digest mismatch, missing provenance, empty set), non-tmpfs configuration root
+refused, `host`/`container` network refused, unapproved digest refused.

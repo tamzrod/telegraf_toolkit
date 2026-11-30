@@ -25,8 +25,14 @@ the isolated official Telegraf collector containers on a **single host**.
 | §11 restricted UDS, peer auth, frame bounds | Implemented | `backend/internal/hostagent` (`server.go`, `protocol.go`, `peer_linux.go`), `backend/cmd/hostagent`; decisions in [`HOST_AGENT.md`](../HOST_AGENT.md) |
 | §12 operation allow-list | Implemented | `runtimecontract.AllowedKinds`, `hostagent.Server.dispatch` |
 | §13 explicit denials | Implemented (allow-list refusal + audit) | `hostagent` tests assert every listed denial is refused and audited |
-| §4–§7 (service, executor, reconciliation) | Not yet implemented | P5-004 onward |
-| §14–§16 (secrets, API/UI, packaging, acceptance) | Not yet implemented | P5-006 onward |
+| §4–§7 (executor, create/replace/rollback) | Implemented | `hostagent.DockerExecutor`: blue/green replace, generation fencing, ownership labels |
+| §8 bounded logs and stats | Implemented | `DockerExecutor.Logs` (clamped, redacted, truncated), `DockerExecutor.Stats` (stale-labelled) |
+| §9 resource budgets | Implemented (enforced in the container) | `DockerExecutor.createContainer` |
+| §14 rendered configuration handling | Implemented (tmpfs, 0700/0400, read-only mount, best-effort zeroization) | `DockerExecutor.writeRuntimeConfig`/`removeRuntimeConfig` |
+| §15.1 image allow-list and digest verification | Implemented | `hostagent.ImageAllowList`, `testing/runtime/image-allowlist.json` |
+| §4–§7 (runtime service, HTTP API, reconciliation loop) | Not yet implemented | P5-005 |
+| §14 (protected secret delivery and revocation) | Not yet implemented | P5-006 |
+| §15 (API/UI, packaging, full acceptance) | Not yet implemented | P5-008 onward |
 
 Bounded defaults adopted from the 2026-11-30 authorization and used by the code
 above: report-only drift reconciliation (§5), enforced resource budgets with
