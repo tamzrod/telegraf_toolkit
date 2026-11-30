@@ -74,6 +74,14 @@ Current set:
 | 4 | `profile-endpoint` | `connection_profiles.endpoint` (server-resolved probe target) |
 | 5 | `credential-bindings` | `credential_bindings` (approved credential↔profile bindings) |
 | 6 | `credential-binding-referential-integrity` | rebuilds `credential_bindings` with foreign keys to `connection_profiles` and `credential_refs` (`ON DELETE CASCADE`) and drops pre-existing orphan rows (P2C-002) |
+| 7 | `canonical-schemas` | `canonical_schemas` (versioned, stateful, immutable when approved) |
+| 8 | `mapping-profiles` | `mapping_profiles` (versioned source-specific mappings) |
+| 9 | `canonical-audit-extensions` | `revision_history` (immutable revision history) |
+| 10 | `pipeline-revisions` | `pipeline_revisions` (Phase 4 configuration revisions; one open draft per pipeline) |
+| 11 | `runtime-desired-state` | `runtime_desired_state`, `runtime_mapping_pins` (P5-002) |
+| 12 | `runtime-observations` | `runtime_observations` (agent-reported observed state) |
+| 13 | `runtime-operations` | `runtime_operations` (operation records, per-principal idempotency, one in-flight mutation per runtime) |
+| 14 | `runtime-audit-events` | `runtime_audit_events` (append-only runtime audit stream) |
 
 A test builds a database at version 1, writes a row, upgrades to the current
 version, and asserts the row survives — proving later migrations are additive.
@@ -99,6 +107,28 @@ version, and asserts the row survives — proving later migrations are additive.
   `credential_refs` with `ON DELETE CASCADE`, so a binding cannot outlive the
   profile it approves and a deleted profile cannot leave an orphaned binding
   behind (P2C-002).
+
+Runtime control-plane tables (P5-002, versions 11–14). They hold identities,
+digests, sanitized summaries and mapping-pin hashes. None of them has a column
+for a rendered configuration, a secret value or a credential.
+
+- `runtime_desired_state` — the declarative state the API owns: agent identity,
+  `desired_generation`, revision identity and hash, `config_digest`, the
+  digest-pinned image, resource/restart/log budgets and the secret-plan
+  references. `desired_generation` is a fencing token.
+- `runtime_mapping_pins` — the mapping-profile and canonical-schema revisions a
+  deployment resolved, per generation, as identity plus content hash.
+- `runtime_observations` — what the agent reported from the actual container.
+  There is no foreign key to desired state, because a managed container can be
+  observed before it is adopted and an unmanaged container must be recorded as
+  unmanaged rather than attributed to a runtime.
+- `runtime_operations` — one row per requested side effect, with
+  `UNIQUE (requested_by, runtime_id, idempotency_key)` for idempotent replay and
+  a partial unique index that permits at most one in-flight mutation per
+  runtime.
+- `runtime_audit_events` — append-only runtime audit: actor, permission,
+  operation, generation, revision, pin identities, outcome and sanitized error
+  code.
 
 A test enumerates every column of every table and fails if any is named like a
 secret value (`value`, `secret`, `password`, `token`, …).

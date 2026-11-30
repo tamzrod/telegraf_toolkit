@@ -300,6 +300,155 @@ var migrations = []migration{
 			`CREATE INDEX idx_pipeline_revisions_pipeline ON pipeline_revisions (pipeline_id, revision)`,
 		},
 	},
+	{
+		version: 11,
+		name:    "runtime-desired-state",
+		stmts: []string{
+			// runtime_desired_state is the declarative state the API owns
+			// (docs/contracts/runtime.md section 5). It records identities and
+			// digests only: no rendered configuration and no secret value is
+			// stored, so a metadata backup cannot reconstruct a credential.
+			//
+			// desired_generation is a fencing token. Every mutating write is a
+			// compare-and-swap on the generation it read, so a stale writer
+			// cannot overwrite newer work.
+			`CREATE TABLE runtime_desired_state (
+				runtime_id           TEXT PRIMARY KEY,
+				agent_id             TEXT NOT NULL,
+				desired_generation   INTEGER NOT NULL CHECK (desired_generation >= 1),
+				revision_id          TEXT NOT NULL,
+				revision_hash        TEXT NOT NULL,
+				config_digest        TEXT NOT NULL,
+				image_reference      TEXT NOT NULL,
+				image_digest         TEXT NOT NULL,
+				resource_budget_json TEXT NOT NULL,
+				restart_policy_json  TEXT NOT NULL,
+				log_budget_json      TEXT NOT NULL,
+				secret_plan_json     TEXT NOT NULL,
+				created_by           TEXT NOT NULL,
+				created_at           TEXT NOT NULL,
+				updated_at           TEXT NOT NULL
+			)`,
+			// runtime_mapping_pins records every immutable mapping-profile and
+			// canonical-schema revision a deployment resolved (section 4.3).
+			// Pins are kept per generation so a rollback can prove which pins
+			// the previous revision used. Identity and content hash only.
+			`CREATE TABLE runtime_mapping_pins (
+				runtime_id   TEXT NOT NULL,
+				generation   INTEGER NOT NULL,
+				pin_kind     TEXT NOT NULL CHECK (pin_kind IN ('mapping_profile', 'canonical_schema')),
+				logical_key  TEXT NOT NULL,
+				revision     INTEGER NOT NULL CHECK (revision >= 1),
+				content_hash TEXT NOT NULL,
+				PRIMARY KEY (runtime_id, generation, pin_kind, logical_key),
+				FOREIGN KEY (runtime_id) REFERENCES runtime_desired_state (runtime_id) ON DELETE CASCADE
+			)`,
+			`CREATE INDEX idx_runtime_mapping_pins_runtime ON runtime_mapping_pins (runtime_id, generation)`,
+		},
+	},
+	{
+		version: 12,
+		name:    "runtime-observations",
+		stmts: []string{
+			// runtime_observations is written only from an agent report; the API
+			// never infers it. There is no foreign key to desired state because a
+			// managed container can be observed before the API has adopted it, and
+			// an unmanaged container must be recordable as unmanaged rather than
+			// silently attributed to a runtime.
+			//
+			// observed_at_ns makes the "newest observation wins" rule exact rather
+			// than dependent on string formatting.
+			`CREATE TABLE runtime_observations (
+				runtime_id           TEXT PRIMARY KEY,
+				agent_id             TEXT NOT NULL,
+				container_id         TEXT NOT NULL DEFAULT '',
+				observed_at          TEXT NOT NULL,
+				observed_at_ns       INTEGER NOT NULL DEFAULT 0,
+				state                TEXT NOT NULL CHECK (state IN (
+					'unknown', 'pending', 'applying', 'running',
+					'degraded', 'failed', 'stopped', 'drifted')),
+				image_digest         TEXT NOT NULL DEFAULT '',
+				config_digest        TEXT NOT NULL DEFAULT '',
+				started_at           TEXT NOT NULL DEFAULT '',
+				restart_count        INTEGER NOT NULL DEFAULT 0,
+				health               TEXT NOT NULL DEFAULT '',
+				exit_code            INTEGER NOT NULL DEFAULT 0,
+				last_error           TEXT NOT NULL DEFAULT '',
+				resource_sample_json TEXT NOT NULL DEFAULT '{}',
+				log_volume_bytes     INTEGER NOT NULL DEFAULT 0,
+				agent_sequence       INTEGER NOT NULL DEFAULT 0,
+				managed              INTEGER NOT NULL DEFAULT 0
+			)`,
+		},
+	},
+	{
+		version: 13,
+		name:    "runtime-operations",
+		stmts: []string{
+			// runtime_operations is the durable record of one requested side
+			// effect (section 6.1). state 'unknown' is a distinct outcome and is
+			// never reported as success.
+			//
+			// The UNIQUE (requested_by, runtime_id, idempotency_key) constraint is
+			// the idempotency guarantee: a replay returns the original operation,
+			// and the same key with a different request fingerprint is refused as a
+			// conflict rather than creating a second side effect.
+			`CREATE TABLE runtime_operations (
+				operation_id        TEXT PRIMARY KEY,
+				runtime_id          TEXT NOT NULL,
+				desired_generation  INTEGER NOT NULL CHECK (desired_generation >= 1),
+				kind                TEXT NOT NULL,
+				idempotency_key     TEXT NOT NULL,
+				request_fingerprint TEXT NOT NULL,
+				requested_by        TEXT NOT NULL,
+				requested_at        TEXT NOT NULL,
+				updated_at          TEXT NOT NULL,
+				state               TEXT NOT NULL CHECK (state IN (
+					'accepted', 'dispatched', 'in_progress',
+					'succeeded', 'failed', 'unknown', 'cancelled')),
+				agent_operation_id  TEXT NOT NULL DEFAULT '',
+				attempt             INTEGER NOT NULL DEFAULT 1,
+				result_summary      TEXT NOT NULL DEFAULT '',
+				error_code          TEXT NOT NULL DEFAULT '',
+				audit_id            TEXT NOT NULL DEFAULT '',
+				UNIQUE (requested_by, runtime_id, idempotency_key)
+			)`,
+			// At most one mutating operation per runtime is in flight
+			// (section 6.3). The partial unique index enforces it in the database,
+			// so two API processes cannot both dispatch a mutation for one runtime.
+			`CREATE UNIQUE INDEX idx_runtime_operations_inflight
+				ON runtime_operations (runtime_id)
+				WHERE state IN ('accepted', 'dispatched', 'in_progress')`,
+			`CREATE INDEX idx_runtime_operations_runtime ON runtime_operations (runtime_id, requested_at)`,
+		},
+	},
+	{
+		version: 14,
+		name:    "runtime-audit-events",
+		stmts: []string{
+			// runtime_audit_events is append-only and separate from the Registry
+			// audit stream so a runtime operation is correlated with its own
+			// operation id, generation, revision and mapping-pin identities.
+			//
+			// No column can hold a secret value; pins_json holds identities and
+			// content hashes only (section 10, section 14.3).
+			`CREATE TABLE runtime_audit_events (
+				id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+				actor              TEXT NOT NULL,
+				permission         TEXT NOT NULL,
+				runtime_id         TEXT NOT NULL,
+				operation_id       TEXT NOT NULL DEFAULT '',
+				desired_generation INTEGER NOT NULL DEFAULT 0,
+				revision_id        TEXT NOT NULL DEFAULT '',
+				pins_json          TEXT NOT NULL DEFAULT '[]',
+				outcome            TEXT NOT NULL,
+				error_code         TEXT NOT NULL DEFAULT '',
+				at                 TEXT NOT NULL
+			)`,
+			`CREATE INDEX idx_runtime_audit_runtime ON runtime_audit_events (runtime_id, at)`,
+			`CREATE INDEX idx_runtime_audit_operation ON runtime_audit_events (operation_id)`,
+		},
+	},
 }
 
 // SchemaVersion is the schema version this build expects after migration.

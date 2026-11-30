@@ -168,6 +168,10 @@ func (s *Store) RevisionHistory() *RevisionHistoryRepository {
 	return &RevisionHistoryRepository{db: s.db}
 }
 
+// Runtimes returns the Phase 5 runtime control-plane repository: desired
+// state, mapping pins, observations, operation records and runtime audit.
+func (s *Store) Runtimes() *RuntimeRepository { return &RuntimeRepository{db: s.db} }
+
 // WithinTransaction runs fn inside a single SQLite transaction.
 //
 // The repositories handed to fn are bound to that transaction, so every write

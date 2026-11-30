@@ -1,13 +1,35 @@
 # Runtime and host-agent contract
 
-Status: **Decision-ready contract. No implementation exists.**
-Task: P5-001 (Phase 5 architecture gate).
+Status: **Accepted 2026-11-30 and partially implemented.** The contract below is
+normative. Implementation progress is tracked in the table at the end of this
+section; a section is only "implemented" when code and tests exist, and only
+"verified" when the isolated synthetic acceptance in §16 has exercised it.
+
+Task: P5-001 (Phase 5 architecture gate) produced this contract. The human
+consolidated authorization of 2026-11-30 promotes P5-002 through P5-011; see
+[`docs/decisions/phase-5-full-execution.md`](../decisions/phase-5-full-execution.md).
+
 Scope: the contract between the Toolkit Go API, the restricted host agent and
 the isolated official Telegraf collector containers on a **single host**.
-This document specifies a reviewable contract; it creates no agent binary, HTTP
-route, database schema, Compose file or Docker operation. Every normative
-statement marked **Proposed contract** requires human confirmation before a
-dependent implementation task may rely on it.
+
+## Implementation status
+
+| Contract section | State | Where |
+| --- | --- | --- |
+| §2 terms and identities | Implemented | `backend/internal/runtimecontract` |
+| §4 approved revision and mapping pins (metadata) | Implemented | `runtime_desired_state`, `runtime_mapping_pins` (migration 11) |
+| §5 desired/observed state (metadata) | Implemented | migrations 11–12, `metadatastore.RuntimeRepository` |
+| §6 operations, idempotency, fencing, recovery (metadata) | Implemented | migration 13, `RuntimeRepository.CreateRuntime/ReplaceRuntime/TransitionOperation/RecoverInFlightOperations` |
+| §7 rollback (metadata preconditions) | Implemented | generation CAS in `ReplaceRuntime` |
+| §10 audit stream (storage) | Implemented | migration 14, `RuntimeRepository.RecordAudit` |
+| §11–§16 (agent, Docker, service, API, UI, packaging, acceptance) | Not yet implemented | P5-003 onward |
+
+Bounded defaults adopted from the 2026-11-30 authorization and used by the code
+above: report-only drift reconciliation (§5), enforced resource budgets with
+admission refusal (§9), bounded local log drivers only (§8), digest-pinned image
+references with no tag accepted (§15.1), and least-privilege runtime permissions
+(§10). Choices that the contract still marks as requiring human review are
+listed in §17 and are not silently decided by this implementation.
 
 ## Authority
 
