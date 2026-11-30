@@ -190,7 +190,8 @@ credential value, and the browser never holds one after the request.
 
 > **Transport requirement.** A credential value must only be submitted over a
 > TLS-terminated transport. The backend does not terminate TLS itself
-> (packaging is ADR-0005, **Proposed**), so the deployment must place a
+> (packaging is ADR-0005, accepted 2026-11-30 as Option B and **not
+> implemented**), so the deployment must place a
 > TLS-terminating front end in front of it. Over plain http the value would
 > travel in clear.
 
@@ -452,7 +453,8 @@ was not executed here, and its recorded evidence stands from P2C-006. InfluxDB
 - Authorization is role-based only; per-connection/per-site refinement is not
   implemented.
 - Transport TLS termination is out of scope here; the backend assumes a
-  TLS-terminating front end in deployment (packaging is ADR-0005, Proposed).
+  TLS-terminating front end in deployment (packaging is ADR-0005, accepted
+  2026-11-30 as Option B and not implemented).
 - Only Linux amd64 is verified. No historian read/write, Docker control or live
   probe is performed.
 - The token file and the master key file must be readable only by their owner

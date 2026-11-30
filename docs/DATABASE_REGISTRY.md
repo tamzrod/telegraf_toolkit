@@ -8,7 +8,10 @@ probing and an administrator-only credential attachment binding. The browser
 delivers live listing and read-only probing only. Profile reuse across the
 pipeline editor, mapper and synchronizer; dependency inspection; browser
 credential enrollment/revocation; runtime secret injection and production
-packaging remain **planned** (ADR-0004 and ADR-0005 are **Proposed**).
+packaging remain **planned**. ADR-0004 Option B (separate restricted host agent)
+and ADR-0005 Option B (single Go image serving the SPA) were accepted on
+2026-11-30 but are **not implemented**; runtime secret delivery is specified only
+as a decision-ready contract in [`docs/contracts/runtime.md`](contracts/runtime.md).
 
 ## Purpose
 Provide a single registry of database **connection profiles** shared by the Telegraf configuration editor, canonical Taglist mapper, and historical synchronization engine. Store connection metadata separately from credentials. Never embed API keys or passwords in project exports, Git repositories, UI responses, or ordinary TOML snapshots.

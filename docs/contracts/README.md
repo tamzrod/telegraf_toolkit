@@ -1,8 +1,8 @@
 # Domain and API Contract Inventory
 
-Status: **Contract inventory proposal — the Registry, canonical mapping and pipeline domains are implemented; the runtime revision, sync job/block and host-agent domains remain planned.**
-Task: P0-001 (Domain/API contract inventory).
-Scope: planning/contract catalog. This document does **not** itself define final wire formats, Go types, REST routes, database schemas or authentication mechanisms. The Database Registry slice has since been implemented and merged (see [Phase 2 refinement](#phase-2-refinement)); the canonical schema and mapping profile domains were implemented by Phase 3 and merged via PR #8; the Phase 4 pipeline contract was merged via PR #9 (post-merge stabilization P4-008 is on `phase-4/post-merge-stabilization`, not merged). Runtime revision and sync job/block domains remain planned.
+Status: **Contract inventory proposal — the Registry, canonical mapping and pipeline domains are implemented; the runtime revision and host-agent boundary are decided with a decision-ready contract but not implemented; the sync job/block domain remains planned.**
+Task: P0-001 (Domain/API contract inventory); Phase 5 status reconciled by P5-001.
+Scope: planning/contract catalog. This document does **not** itself define final wire formats, Go types, REST routes, database schemas or authentication mechanisms. The Database Registry slice has since been implemented and merged (see [Phase 2 refinement](#phase-2-refinement)); the canonical schema and mapping profile domains were implemented by Phase 3 and merged via PR #8; the Phase 4 pipeline contract was merged via PR #9 and post-merge stabilization P4-008 was merged by PR #11. The runtime revision and host-agent boundary were decided by the human on 2026-11-30 (ADR-0004/0005 Option B, restricted Unix domain socket) and are specified in [`docs/contracts/runtime.md`](runtime.md); **no runtime or agent is implemented**. The sync job/block domain remains planned.
 
 ## Purpose and authority
 
@@ -117,15 +117,15 @@ The inventory itself is versioned as `contract_inventory_version: 1`. Individual
 
 - **Definition:** A versioned, immutable record of a Telegraf runtime's configuration state: the pinned runtime version, the TOML configuration revision, validation result, deploy/rollback state and audit linkage.
 - **Source reference:** [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) "Telegraf Manager"; [`docs/ROADMAP.md`](../ROADMAP.md) Phase 4/5; [`docs/adr/0001-official-telegraf-and-version-pinning.md`](../adr/0001-official-telegraf-and-version-pinning.md).
-- **Status:** **Planned**.
+- **Status:** **Decided boundary** (ADR-0004 Option B: separate restricted host agent; ADR-0005 Option B: single Go image serving the SPA) with a **decision-ready contract** in [`docs/contracts/runtime.md`](runtime.md) and a **Planned** concrete implementation.
 - **Ownership:** Instance/Config Service (backend) with the restricted host-agent/Docker controller (privileged).
 - **Source/destination semantics:** Runtime revisions concern the **collection (data plane)** side, not historian sync. A revision is per-runtime. Saving/validating a revision is distinct from **explicitly deploying** it.
-- **Security boundary:** Generated deployable configuration containing secrets must be protected and never checked into Git. Docker operations belong in a separately authorized service/host agent; the browser must never get Docker daemon control. Runtime versions are pinned to explicit patch versions; production images additionally use verified digests; never floating tags.
+- **Security boundary:** Generated deployable configuration containing secrets must be protected and never checked into Git. The separate host agent is the only component with Docker access; the browser and the API never receive Docker control. Runtime versions are pinned to explicit patch versions; production images additionally use verified digests; never floating tags.
 - **Unresolved schema details:**
   - Revision storage format and retention.
-  - Secret-injection mechanism for runtime configs.
-  - Host-agent privilege boundary and control interface ([ADR candidate ADR-C](#adr-candidates)).
-  - Deployment packaging ([ADR candidate ADR-D](#adr-candidates)).
+  - Secret-injection mechanism for runtime configs (proposed in runtime contract §14).
+  - Agent protocol, socket path/group, privilege model and role mapping (runtime contract §17).
+  - Deployment base images and digest-verification procedure (runtime contract §15).
 
 ### 8. Sync job and UTC half-open block
 
@@ -175,7 +175,7 @@ The inventory itself is versioned as `contract_inventory_version: 1`. Individual
 
 The Database Registry slice of this inventory is refined at interface level in [`docs/contracts/registry.md`](registry.md) (P2-001). That document separates fixed invariants from provisional interface shapes and explicitly-open items, and is paired with the human decision checklist [`docs/decisions/phase-2-architecture-gate.md`](../decisions/phase-2-architecture-gate.md).
 
-**Current implementation state (merged via PR #6, 2026-10-21):** ADR-0002 (SQLite metadata store) and ADR-0003 (envelope-encrypted secret store) were **accepted by the human on 2026-10-21** and are implemented in `backend/internal/metadatastore` and `backend/internal/secretstore`. The Registry contract is served by a server-authorized HTTP API (`backend/internal/registryapi`, [`docs/REGISTRY_API.md`](../REGISTRY_API.md)) with role-based permissions, a read-only live capability prober (`backend/internal/liveprobe`, [`docs/LIVE_PROBING.md`](../LIVE_PROBING.md)) and an administrator-only credential attachment binding ([`docs/REGISTRY_API.md`](../REGISTRY_API.md)). Authentication is **static file-provisioned bearer tokens** (no issuance, expiry, rotation or OIDC/OAuth); capability outcomes are projected from the detected edition rather than observed per capability; **InfluxDB 1.x remains unverified**. ADR-0004 and ADR-0005 remain **Proposed**.
+**Current implementation state (merged via PR #6, 2026-10-21):** ADR-0002 (SQLite metadata store) and ADR-0003 (envelope-encrypted secret store) were **accepted by the human on 2026-10-21** and are implemented in `backend/internal/metadatastore` and `backend/internal/secretstore`. The Registry contract is served by a server-authorized HTTP API (`backend/internal/registryapi`, [`docs/REGISTRY_API.md`](../REGISTRY_API.md)) with role-based permissions, a read-only live capability prober (`backend/internal/liveprobe`, [`docs/LIVE_PROBING.md`](../LIVE_PROBING.md)) and an administrator-only credential attachment binding ([`docs/REGISTRY_API.md`](../REGISTRY_API.md)). Authentication is **static file-provisioned bearer tokens** (no issuance, expiry, rotation or OIDC/OAuth); capability outcomes are projected from the detected edition rather than observed per capability; **InfluxDB 1.x remains unverified**. ADR-0004 and ADR-0005 were **accepted on 2026-11-30** (Option B each) and are **not implemented**; see [Phase 5 runtime and host-agent contract](#phase-5-runtime-and-host-agent-contract).
 
 ## Phase 3 entry contract
 
@@ -207,6 +207,18 @@ and implemented in `backend/internal/pipelinecontract`. The package validates
 graph and manual configuration artifacts. It does not deploy Telegraf, expose
 a runtime endpoint, or resolve secret values.
 
+## Phase 5 runtime and host-agent contract
+
+[`docs/contracts/runtime.md`](runtime.md) records the decision-ready boundary
+accepted on 2026-11-30: a separate restricted host agent with a peer-authenticated
+Unix domain socket, a narrow operation allow-list, immutable approved revision
+and mapping pins, desired/observed state, operation identity and idempotency,
+recovery and rollback, bounded logs/stats, resource limits, RBAC/audit, protected
+secret delivery, digest verification and an isolated synthetic acceptance plan.
+It implements nothing. The runtime revision row above is decided at the boundary
+level and planned at the implementation level; the sync job/block domain remains
+planned.
+
 ## Cross-cutting contract rules
 
 - **Planned vs decided separation.** Sections marked **Decided** carry invariants that must not be contradicted; **Planned**/**Unresolved** items must not be frozen into wire formats, Go types, REST routes, database schemas or auth mechanisms by this task.
@@ -223,11 +235,11 @@ The following architectural decisions gate one or more contracts above. They wer
 | --- | --- | --- | --- |
 | ADR-A | Metadata store selection | Connection profile, scope, sync job/block, verification state persistence | **Accepted** (ADR-0002, 2026-10-21) |
 | ADR-B | Secret-store integration and encryption-key management | Credential reference, runtime secret injection | **Accepted** (ADR-0003, 2026-10-21) |
-| ADR-C | Host-agent privilege boundary and control interface | Runtime revision, runtime control | **Proposed** (ADR-0004) |
-| ADR-D | Initial production packaging | Runtime revision, deployment | **Proposed** (ADR-0005) |
+| ADR-C | Host-agent privilege boundary and control interface | Runtime revision, runtime control | **Accepted** (ADR-0004 Option B, 2026-11-30); contract proposed, not implemented |
+| ADR-D | Initial production packaging | Runtime revision, deployment | **Accepted** (ADR-0005 Option B, 2026-11-30); not implemented |
 | ADR-E | Version/capability matrix and concrete InfluxDB adapters | Probed capabilities, sync jobs | Not yet proposed |
 
-This inventory does not accept any decision. Where an ADR has since been accepted by the human, the dependent Registry schema details are implemented (see [Phase 2 refinement](#phase-2-refinement)); where an ADR is still **Proposed**, the dependent schema details remain intentionally unresolved.
+This inventory does not accept any decision. Where an ADR has since been accepted by the human, the dependent schema details are implemented (see [Phase 2 refinement](#phase-2-refinement)); where an ADR is accepted but not implemented (ADR-0004/0005), the dependent details are recorded as a decision-ready contract in [`docs/contracts/runtime.md`](runtime.md) and remain intentionally unimplemented.
 
 ### ADR proposals (P0-002) and current status
 
@@ -235,8 +247,8 @@ This inventory does not accept any decision. Where an ADR has since been accepte
 | --- | --- | --- |
 | ADR-A | [ADR-0002 Metadata Store Selection](../adr/0002-metadata-store-selection.md) | **Accepted** 2026-10-21, implemented (P2L-001) |
 | ADR-B | [ADR-0003 Secret-Store Integration](../adr/0003-secret-store-integration.md) | **Accepted** 2026-10-21, implemented (P2L-002) |
-| ADR-C | [ADR-0004 Host-Agent Privilege Boundary](../adr/0004-host-agent-privilege-boundary.md) | **Proposed** — not accepted, not implemented |
-| ADR-D | [ADR-0005 Initial Production Packaging](../adr/0005-initial-production-packaging.md) | **Proposed** — not accepted, not implemented |
+| ADR-C | [ADR-0004 Host-Agent Privilege Boundary](../adr/0004-host-agent-privilege-boundary.md) | **Accepted** 2026-11-30 (Option B, separate restricted host agent); not implemented |
+| ADR-D | [ADR-0005 Initial Production Packaging](../adr/0005-initial-production-packaging.md) | **Accepted** 2026-11-30 (Option B, single Go image serving the SPA); not implemented |
 | ADR-E | Not yet proposed (version/capability matrix) | Not proposed |
 
 ## Domain-coverage checklist
@@ -249,15 +261,18 @@ This inventory does not accept any decision. Where an ADR has since been accepte
 | 4 | Probed capabilities | Yes | DATABASE_REGISTRY.md, SYNCHRONIZATION.md | Decided / Planned shape | Per side (read/write) | Scoped, sanitized, no writes | Yes |
 | 5 | Canonical schemas | Yes | CANONICAL_MAPPING.md | Planned | Destination canonical target | No credentials | Yes |
 | 6 | Mapping profiles | Yes | CANONICAL_MAPPING.md | Planned | Explicit source + destination | No secrets; no deploy on save | Yes |
-| 7 | Runtime revisions | Yes | ARCHITECTURE.md, ROADMAP.md, ADR-0001 | Planned | Collection/data plane | Protected configs; pinned versions | Yes |
+| 7 | Runtime revisions | Yes | ARCHITECTURE.md, ROADMAP.md, ADR-0001, ADR-0004/0005 | Decided boundary / decision-ready contract / Planned implementation | Collection/data plane | Protected configs; pinned versions and digests; agent-only Docker access | Yes |
 | 8 | Sync jobs / UTC half-open blocks | Yes | SYNCHRONIZATION.md | Decided / Planned shape | Distinct source/destination | Non-destructive; idempotent | Yes |
 | 9 | Verification states | Yes | SYNCHRONIZATION.md | Decided / Planned shape | Per source/destination block | Read-mostly; COUNT_MATCH≠VERIFIED | Yes |
 | 10 | Audit events | Yes | DATABASE_REGISTRY.md, ARCHITECTURE.md | Decided / Planned shape | Cross-cutting | References only, no secrets | Yes |
 
-**Coverage note (after PR #6):** rows 1, 2, 3, 4 and 10 now have an implemented
-Registry backend — persistence, secret storage, the authorized API, live probing
-and audit. Their "Planned shape" status above refers to this inventory catalog,
-not to the shipped implementation. Rows 5, 6, 7, 8 and 9 remain planned.
+**Coverage note (after PR #6, updated by P5-001):** rows 1, 2, 3, 4 and 10 now
+have an implemented Registry backend — persistence, secret storage, the
+authorized API, live probing and audit. Their "Planned shape" status above
+refers to this inventory catalog, not to the shipped implementation. Rows 5 and
+6 were implemented by Phase 3. Row 7 is decided at the boundary level
+(ADR-0004/0005 Option B) with a decision-ready contract, but has no
+implementation. Rows 8 and 9 remain planned.
 
 ## Stop conditions
 

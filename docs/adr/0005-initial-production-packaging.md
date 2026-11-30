@@ -1,9 +1,9 @@
 # ADR-0005: Initial Production Packaging
 
-- **Status:** Proposed
-- **Date:** 2026-10-20
+- **Status:** **Accepted — Option B (single Go API image serving the built React SPA) on 2026-11-30.** Agent and collector runtimes remain separate deploy units. Single-host scope.
+- **Date:** 2026-10-20 (proposed); accepted 2026-11-30.
 - **Scope:** How the Toolkit management application (Go backend + React SPA) is packaged and deployed relative to the isolated Telegraf runtime containers.
-- **Deciders:** Human architecture owner (acceptance required).
+- **Deciders:** Human architecture owner (accepted 2026-11-30).
 
 ## Context
 
@@ -48,18 +48,58 @@
 - A deployment test confirms no secrets in images/Compose and correct privilege scoping.
 - Rollback to a previous pinned image is demonstrated.
 
-## Recommendation
+## Recommendation (2026-10-20 — superseded by the accepted decision below)
 
 **Proposed, not accepted.** Recommend Option B (single Go image serving the built SPA) as the initial single-host packaging for simplicity, with Option A as a straightforward later split if independent scaling is required. Option D is explicitly out of scope for Phase 0. **Human acceptance is required** before implementation.
 
+## Decision (accepted 2026-11-30)
+
+**Option B is accepted: one Go API image serves the built React SPA.**
+
+Accepted scope:
+
+- The initial Toolkit deployment is a **single image** containing the Go API
+  and the built SPA.
+- The restricted host agent (ADR-0004 Option B) and the official Telegraf
+  collector containers remain **separate deploy units**. They are not merged
+  into the API image.
+- Single-host Docker Compose is the deployment target. Option A (separate
+  static-asset image), Option C (native binaries) and Option D
+  (Kubernetes/Helm) are not selected.
+- All images are pinned to exact versions and, for production, verified
+  digests. No floating tags.
+
+Consequences:
+
+- One deploy unit for the management application. SPA and API releases are
+  coupled, so an API rollback also rolls back the served SPA.
+- The agent and collectors keep independent lifecycles and failure domains.
+- Base images, digest verification, signature/provenance, SBOM tooling and
+  the TLS edge remain implementation details. They are proposed in
+  [`docs/contracts/runtime.md`](../contracts/runtime.md) §15 and are **not**
+  accepted by this decision.
+
+Accepted selections are recorded in
+[`docs/decisions/phase-5-architecture-gate.md`](../decisions/phase-5-architecture-gate.md).
+The original option analysis and recommendation above are preserved as history.
+
 ## Decisions requiring human acceptance
 
-- Whether the accepted initial packaging is A or B.
-- Whether the SPA is served by Go or by a dedicated static-asset image.
-- The base-image and digest-pinning procedure.
+Status as of 2026-11-30:
+
+- **Resolved:** the accepted initial packaging is **B (single Go image serving
+  the built SPA)**.
+- **Resolved:** the SPA is served by Go, not by a dedicated static-asset image.
+- **Open:** the base images and their digests, the digest-verification
+  procedure, signature/provenance verification, SBOM format, registry mirror
+  policy, TLS termination and agent image packaging. A proposed procedure is in
+  [`docs/contracts/runtime.md`](../contracts/runtime.md) §15; it requires human
+  confirmation.
 
 ## References
 
+- [`docs/contracts/runtime.md`](../contracts/runtime.md) — runtime and host-agent contract (decision-ready)
+- [`docs/decisions/phase-5-architecture-gate.md`](../decisions/phase-5-architecture-gate.md) — accepted decision record
 - [`docs/contracts/README.md`](../contracts/README.md) — runtime revision contract and ADR-D candidate
 - [`docs/FRONTEND_ARCHITECTURE.md`](../FRONTEND_ARCHITECTURE.md) — packaging and quality gates
 - [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) — separate management/data-plane deployment

@@ -1,11 +1,14 @@
 # Architecture — Telegraf Toolkit
 
 Status: **Partially implemented.** The Phase 0 toolchain, the Phase 1 application
-shell and the Phase 2 Database Registry backend are implemented and merged into
-`main` (PRs #2/#3/#4/#5/#6). The Telegraf Manager, Configuration Editor, Canonical
-Mapper, Synchronizer, runtime control and production packaging remain design
-only. ADR-0002 and ADR-0003 are **Accepted** (2026-10-21); ADR-0004 and ADR-0005
-remain **Proposed**.
+shell, the Phase 2 Database Registry backend, the Phase 3 Canonical Mapper and
+Phase 4 pipeline designer (P4-001–P4-008) are implemented and merged into `main`
+(PRs #2–#11). The Telegraf Manager/runtime control, Synchronizer and production
+packaging remain design only. ADR-0002 and ADR-0003 are **Accepted**
+(2026-10-21); ADR-0004 Option B (separate restricted host agent) and ADR-0005
+Option B (single Go image serving the SPA) are **Accepted** (2026-11-30) and are
+**not implemented**. The runtime/agent boundary is specified in
+[`docs/contracts/runtime.md`](contracts/runtime.md).
 
 ## Principles
 - Management plane is separate from data plane. Telegraf continues collecting if the Toolkit UI/backend is unavailable.
@@ -76,6 +79,15 @@ Telegraf Toolkit (management UI/API)
 - Enforce collection concurrency, polling intervals, retries and backpressure; resource exhaustion, shared infrastructure and device overload can still affect other containers.
 - Telegraf Toolkit must not expose unrestricted Docker daemon/socket access to the public UI. Docker operations belong in a separately authorized management service or restricted host agent.
 
+**Accepted boundary (ADR-0004 Option B, 2026-11-30):** a separate restricted
+host agent is the only component with Docker access. The Go API reaches it over
+a peer-authenticated Unix domain socket with a narrow operation allow-list; the
+browser and the API never receive Docker control. Single-host scope. The
+decision-ready contract, including desired/observed state, idempotency,
+recovery, rollback, bounded logs/stats, resource limits, secret delivery and
+denial rules, is [`docs/contracts/runtime.md`](contracts/runtime.md). No agent,
+runtime route or container operation is implemented.
+
 ### Capacity and container count
 
 **No artificial maximum container count.** Approximately 50 or more Telegraf containers on one adequately provisioned host is an acceptable **design target, not a performance guarantee**. Admission and capacity planning must be based on actual workloads, total memory, CPU scheduling, network and field-device polling loads, disk buffering and restart behavior, rather than a fixed container count.
@@ -91,7 +103,7 @@ Revisit the orchestration choice only when requirements justify it: multi-host s
 All runtime images must use explicit, immutable version selections, consistent with [ADR-0001](adr/0001-official-telegraf-and-version-pinning.md): initial Telegraf baseline **1.40.1**, never `latest` or floating tags, and verified digest pins for production. Independent runtime upgrades are deliberate and tested.
 
 ## Technology selection
-Selected direction: **Go backend** with a single **React + TypeScript** SPA, Vite, Tailwind CSS/shadcn/ui, React Flow, dnd-kit, Monaco and TanStack Query. See [Frontend Architecture](FRONTEND_ARCHITECTURE.md). Specific package versions must be explicitly pinned when implementation begins. Metadata store, final deployment packaging, remote agent interface and exact Telegraf plugin integration remain TBD. Prefer stable APIs and portable formats over coupling to one frontend.
+Selected direction: **Go backend** with a single **React + TypeScript** SPA, Vite, Tailwind CSS/shadcn/ui, React Flow, dnd-kit, Monaco and TanStack Query. See [Frontend Architecture](FRONTEND_ARCHITECTURE.md). Specific package versions must be explicitly pinned when implementation begins. The metadata store (ADR-0002), secret store (ADR-0003), host-agent boundary (ADR-0004 Option B) and initial packaging (ADR-0005 Option B) are decided; base images, production digests, agent protocol details and exact Telegraf plugin integration remain TBD. Prefer stable APIs and portable formats over coupling to one frontend.
 
 ## Security and operations
 - Encrypt secrets at rest where practical; redact them in logs and exported profiles.

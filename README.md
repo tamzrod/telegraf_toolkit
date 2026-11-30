@@ -8,25 +8,27 @@ Visual Telegraf management, configuration, canonical data mapping, and cross-ver
 > shell, the Phase 2 Database Registry — including the administrator-only
 > credential lifecycle — the Phase 3 Canonical Mapper (measurement-level read
 > path, schema browser, versioned canonical schemas and mapping profiles with
-> approval/history/rollback and safe export) and the Phase 4 pipeline designer
-> (P4-001–P4-007) are implemented and merged into `main` (PRs #2–#9). Phase 4,
-> merged by PR #9 at `c25b5124c80fa46964dd212a8b50fa613cff3b50` on 2026-10-29,
-> adds typed graph and manual documents for a verified Telegraf 1.40.1 plugin
-> subset, a browser-local TOML preview, immutable draft/approval revisions,
-> explicit graph↔manual transitions with snapshots, and fail-closed compilation
-> of approved Phase 3 mapping references. Post-merge stabilization P4-008 is in
-> progress on `phase-4/post-merge-stabilization` and is **not merged**: CI run
-> 40967725899 failed the registry API concurrency test, and P4-008-01/02
-> reproduced it as a read-side profile/binding race and corrected the deleted
-> profile case to return 404 `profile-not-found` instead of 403
-> `credential-not-bound`, with regression and race tests passing on the branch.
-> Human PR review remains required. No route deploys or restarts Telegraf, and
-> no route writes a historian. Not implemented or unverified: runtime
-> deployment/management, historical synchronization, unit scaling and tag
-> filters in mapping compilation, a UI for editing mapping pins, InfluxDB 1.x
-> coverage, production packaging and the host-agent interface. See
+> approval/history/rollback and safe export) and Phase 4 (P4-001–P4-008) are
+> implemented and merged into `main` (PRs #2–#11). Phase 4 adds typed graph and
+> manual documents for a verified Telegraf 1.40.1 plugin subset, a
+> browser-local TOML preview, immutable draft/approval revisions, explicit
+> graph↔manual transitions with snapshots, and fail-closed compilation of
+> approved Phase 3 mapping references. Post-merge stabilization P4-008 is
+> **merged by PR #11** at `680e8bc285409787e2c321781833e1abd573a534` on
+> 2026-11-29: CI #291 passed the pull-request checks and CI #292 passed on the
+> merge commit, including the registry concurrency regression. The Phase 5
+> architecture gate (P5-001) is **documentation only**: on 2026-11-30 the human
+> accepted ADR-0004 Option B (separate restricted host agent), ADR-0005 Option B
+> (single Go API image serving the built SPA) and a restricted Unix domain
+> socket transport. The decision-ready contract is
+> [`docs/contracts/runtime.md`](docs/contracts/runtime.md); P5-002–P5-010 are not
+> authorized. No route deploys or restarts Telegraf, and no route writes a
+> historian. Not implemented or unverified: runtime deployment/management, the
+> host agent, historical synchronization, unit scaling and tag filters in
+> mapping compilation, a UI for editing mapping pins, InfluxDB 1.x coverage,
+> production packaging and production image digests. See
 > [Roadmap](docs/ROADMAP.md) and the
-> [Phase 3 gate record](docs/decisions/phase-3-schema-discovery-gate.md).
+> [Phase 5 gate record](docs/decisions/phase-5-architecture-gate.md).
 
 ## Vision
 
@@ -58,6 +60,8 @@ Telegraf Toolkit provides a unified control plane for configuring telemetry pipe
 - [UI design](docs/UI_DESIGN.md) — navigation, database registry, credentials and visual workflows
 - [Roadmap](docs/ROADMAP.md) — proposed delivery phases
 - [Domain/API contract inventory](docs/contracts/README.md) — Phase 0 contract catalog
+- [Runtime and host-agent contract](docs/contracts/runtime.md) — Phase 5 decision-ready boundary
+- [Phase 5 architecture gate](docs/decisions/phase-5-architecture-gate.md) — accepted ADR-0004/0005 selections
 - [Developer setup and fixtures](docs/DEVELOPER_SETUP.md) — reproducible local setup and isolated mock fixtures
 - [Phase 0 scaffold notes](docs/DEVELOPMENT.md) — scaffold layout, pinned versions and commands
 
@@ -67,7 +71,7 @@ The initial development/test baseline is the **official Telegraf 1.40.1 release*
 
 ## Technology status
 
-Frontend direction: **React + TypeScript SPA** with a **Go backend**. Exact dependency versions are pinned when scaffolding. The control-plane metadata store is implemented as persistent SQLite per [ADR-0002](docs/adr/0002-metadata-store-selection.md) ([`docs/METADATA_STORE.md`](docs/METADATA_STORE.md)); the envelope-encrypted secret store per [ADR-0003](docs/adr/0003-secret-store-integration.md) is implemented ([`docs/SECRET_STORE.md`](docs/SECRET_STORE.md)), together with a server-authorized Registry API, read-only live capability probing and an administrator-only credential attachment binding ([`docs/REGISTRY_API.md`](docs/REGISTRY_API.md)). Deployment packaging, the host-agent/remote management interface, and Telegraf integration details remain to be finalized.
+Frontend direction: **React + TypeScript SPA** with a **Go backend**. Exact dependency versions are pinned when scaffolding. The control-plane metadata store is implemented as persistent SQLite per [ADR-0002](docs/adr/0002-metadata-store-selection.md) ([`docs/METADATA_STORE.md`](docs/METADATA_STORE.md)); the envelope-encrypted secret store per [ADR-0003](docs/adr/0003-secret-store-integration.md) is implemented ([`docs/SECRET_STORE.md`](docs/SECRET_STORE.md)), together with a server-authorized Registry API, read-only live capability probing and an administrator-only credential attachment binding ([`docs/REGISTRY_API.md`](docs/REGISTRY_API.md)). [ADR-0004](docs/adr/0004-host-agent-privilege-boundary.md) (separate restricted host agent) and [ADR-0005](docs/adr/0005-initial-production-packaging.md) (single Go image serving the SPA) were **accepted on 2026-11-30**; the runtime and agent boundary is documented in [`docs/contracts/runtime.md`](docs/contracts/runtime.md) and is **not implemented**. Concrete base images, production digests and Telegraf integration details remain to be finalized.
 
 ## License
 

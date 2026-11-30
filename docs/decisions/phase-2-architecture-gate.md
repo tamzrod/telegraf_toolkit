@@ -4,14 +4,23 @@ Status: **Decision checklist — no architecture decision is made or implied by 
 Task: P2-001 (Architecture decision gate and Registry contract inventory).
 Gate status: Gate 1 and Gate 2 were **closed by human acceptance on 2026-10-21**
 (ADR-0002 and ADR-0003 are **Accepted**). ADR-0004 (host-agent privilege
-boundary) and ADR-0005 (production packaging) remain **Proposed**.
+boundary) and ADR-0005 (production packaging) were **accepted on 2026-11-30**
+(Option B each) and are **not implemented**.
+
+> **Status update (2026-11-30, P5-001):** ADR-0004 Option B (separate restricted
+> host agent) and ADR-0005 Option B (single Go image serving the SPA) are now
+> accepted, with a restricted Unix domain socket. The decision-ready contract is
+> [`docs/contracts/runtime.md`](../contracts/runtime.md) and the record is
+> [`docs/decisions/phase-5-architecture-gate.md`](phase-5-architecture-gate.md).
+> Statements below that describe them as "Proposed" are historical; they were
+> not implemented at that time and remain unimplemented.
 
 This is a human-readable checklist for the decisions that gated Phase 2 Database Registry work. It restates the open choices from the ADRs and records exactly which Phase 2 work was blocked until a human accepted a decision. Reading this document, or the contract refinement in [`docs/contracts/registry.md`](../contracts/registry.md), does not accept any ADR.
 
 - Authority for scope and invariants: [`IDENTITY.md`](../../IDENTITY.md).
 - Domain inventory: [`docs/contracts/README.md`](../contracts/README.md).
 - Accepted decisions: [`ADR-0002`](../adr/0002-metadata-store-selection.md) and [`ADR-0003`](../adr/0003-secret-store-integration.md) (both accepted 2026-10-21, both implemented).
-- Still **Proposed** (not accepted): [`ADR-0004`](../adr/0004-host-agent-privilege-boundary.md), [`ADR-0005`](../adr/0005-initial-production-packaging.md).
+- Accepted 2026-11-30, not implemented: [`ADR-0004`](../adr/0004-host-agent-privilege-boundary.md) (Option B), [`ADR-0005`](../adr/0005-initial-production-packaging.md) (Option B).
 - Registry design intent: [`docs/DATABASE_REGISTRY.md`](../DATABASE_REGISTRY.md).
 
 ## Gate 1 — Metadata store (ADR-0002, **Accepted** 2026-10-21)
@@ -96,11 +105,12 @@ ADR-0002 and ADR-0003. The persistence boundary (P2L-001), the envelope-encrypte
 secret store (P2L-002), the authorized Registry API (P2L-003), read-only live
 probing (P2L-004) and the P2L-006/P2L-007 security hardenings were implemented
 and merged via PR #6. Runtime secret injection and config delivery remain
-unimplemented and now depend on the still-Proposed ADR-0004 host-agent privilege
-boundary, not on ADR-0002/0003.
+unimplemented and now depend on the ADR-0004 host-agent privilege boundary,
+which was accepted on 2026-11-30 as Option B and is not implemented, not on
+ADR-0002/0003.
 
 ## Stop conditions for agents
 
 - If a task's objective requires one of the blocked items above, stop that part and report the dependency rather than accepting an ADR or guessing a mechanism.
 - ADR-0002 and ADR-0003 are **Accepted** by human decision and are implemented; do not treat them as open.
-- ADR-0004 and ADR-0005 remain **Proposed**. Do not mark them Accepted, and do not treat this checklist, the ADR recommendations or any fixture as an accepted decision.
+- ADR-0004 and ADR-0005 were **accepted on 2026-11-30** as Option B each and are **not implemented**. Do not treat them as implemented, and do not treat this checklist, the ADR recommendations or any fixture as an accepted implementation.

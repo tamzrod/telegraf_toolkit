@@ -130,7 +130,9 @@ historian capability. Conventions:
 
 The metadata store (ADR-0002) and secret-store integration (ADR-0003) are
 **Accepted** and implemented — see [`docs/METADATA_STORE.md`](METADATA_STORE.md)
-and [`docs/SECRET_STORE.md`](SECRET_STORE.md). The host-agent interface
-(ADR-0004) and production packaging (ADR-0005) remain **Proposed** and are not
-implemented; feature-boundary stubs are used instead. See
+and [`docs/SECRET_STORE.md`](SECRET_STORE.md). The host-agent boundary
+(ADR-0004 Option B) and initial production packaging (ADR-0005 Option B) were
+**accepted on 2026-11-30** and are **not implemented**; the decision-ready
+contract is [`docs/contracts/runtime.md`](contracts/runtime.md). Feature-boundary
+stubs are used instead. See
 [`docs/contracts/README.md`](../docs/contracts/README.md).

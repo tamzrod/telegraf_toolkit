@@ -194,8 +194,9 @@ generated credential or database contents.
 
 - This is infrastructure and testing only. It does not implement the Toolkit
   Registry backend itself (that lives in `backend/`), it accepts no ADR
-  (ADR-0002/0003 are **Accepted** and implemented; ADR-0004/0005 remain
-  **Proposed**), and it does not touch any production system.
+  (ADR-0002/0003 are **Accepted** and implemented; ADR-0004/0005 were
+  **accepted on 2026-11-30** as Option B each and are **not implemented**), and
+  it does not touch any production system.
 - Passwords/tokens here are synthetic throwaway values for disposable
   containers. Do not reuse them anywhere.
 - The redactor is a targeted pattern match, not a guarantee; treat the

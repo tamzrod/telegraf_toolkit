@@ -1,9 +1,9 @@
 # ADR-0004: Host-Agent Privilege Boundary and Control Interface
 
-- **Status:** Proposed
-- **Date:** 2026-10-20
+- **Status:** **Accepted — Option B (separate restricted host agent) on 2026-11-30.** Restricted Unix domain socket transport approved. Single-host scope.
+- **Date:** 2026-10-20 (proposed); accepted 2026-11-30.
 - **Scope:** How the Toolkit backend performs privileged host/runtime operations (Telegraf container lifecycle, config deployment) without exposing Docker control to the browser or the public API.
-- **Deciders:** Human architecture owner (acceptance required).
+- **Deciders:** Human architecture owner (accepted 2026-11-30).
 
 ## Context
 
@@ -51,18 +51,62 @@ This ADR defines the **privilege boundary** and a **control interface shape**; i
 - A secret-injection test proves runtime config secrets are delivered through the protected mechanism and are absent from logs and Git.
 - The control interface is documented with an explicit operation allow-list.
 
-## Recommendation
+## Recommendation (2026-10-20 — superseded by the accepted decision below)
 
 **Proposed, not accepted.** Recommend Option B (a separate restricted host agent with a narrow, authorized operation set) as the target boundary, with Option A permitted only as a strictly scoped interim on the single-host foundation and Option D explicitly rejected. The concrete agent protocol is intentionally left unresolved. **Human acceptance is required** before implementation.
 
+## Decision (accepted 2026-11-30)
+
+**Option B is accepted: a separate restricted host agent.**
+
+Accepted scope:
+
+- A single host agent is the **only** component with Docker access. The Go API
+  and the browser never receive Docker control. Option A is not accepted, even
+  as an interim. Option D is rejected. Option C (Compose generation only) is not
+  selected.
+- The API-to-agent transport is a **restricted Unix domain socket** with peer
+  authentication, not a network service and not a Docker proxy.
+- The boundary is single-host. Multi-host management is deferred and is not
+  authorized.
+- The concrete operation allow-list, socket permissions, peer authentication,
+  desired/observed state, idempotency, recovery, rollback, resource limits,
+  secret delivery and denial rules are specified as a **decision-ready
+  contract** in [`docs/contracts/runtime.md`](../contracts/runtime.md). That
+  contract is not implemented and requires human review before a dependent
+  implementation task starts.
+
+Consequences:
+
+- The Toolkit gains a second privileged component that must be built, packaged,
+  pinned, supervised, upgraded and audited. Its compromise is
+  host-compromise-equivalent and is modeled as such.
+- The API gains no Docker dependency. The browser path is unchanged.
+- Runtime operations can be denied, audited and bounded independently of the
+  API process.
+
+Accepted selections are recorded in
+[`docs/decisions/phase-5-architecture-gate.md`](../decisions/phase-5-architecture-gate.md).
+The original option analysis and recommendation above are preserved as history.
+
 ## Decisions requiring human acceptance
 
-- Whether the accepted boundary is A (scoped backend) or B (separate agent).
-- The concrete control-interface protocol and its operation allow-list.
-- Whether multi-host management is in scope for a later phase.
+Status as of 2026-11-30:
+
+- **Resolved:** the accepted boundary is **B (separate restricted host agent)**.
+- **Resolved:** the transport is a restricted Unix domain socket.
+- **Open:** the concrete operation allow-list and protocol details. A
+  decision-ready allow-list is proposed in
+  [`docs/contracts/runtime.md`](../contracts/runtime.md) §12 and requires human
+  confirmation; the agent's privilege model, socket path/group and protocol
+  encoding remain open (contract §17).
+- **Open:** whether multi-host management is in scope for a later phase. It is
+  deferred and not authorized.
 
 ## References
 
+- [`docs/contracts/runtime.md`](../contracts/runtime.md) — runtime and host-agent contract (decision-ready)
+- [`docs/decisions/phase-5-architecture-gate.md`](../decisions/phase-5-architecture-gate.md) — accepted decision record
 - [`docs/contracts/README.md`](../contracts/README.md) — runtime revision contract and ADR-C candidate
 - [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) — containerized runtime isolation and orchestration
 - [`IDENTITY.md`](../../IDENTITY.md) — no browser Docker control

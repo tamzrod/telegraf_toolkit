@@ -58,7 +58,7 @@ The matrix in `probe.go` is a **test expectation**, not a validated support stat
 | Persistent profile/scope/audit storage and migrations | Delivered (P2L-001) | [`docs/METADATA_STORE.md`](../METADATA_STORE.md) |
 | Capability-probe result persistence and freshness/TTL | Partially delivered — probe results are returned live, but no probe-result persistence or TTL policy exists | [`docs/LIVE_PROBING.md`](../LIVE_PROBING.md) |
 | Real credential storage, resolution, rotation, revocation | Delivered (P2L-002) for server-side store/resolve/rotate; revocation, browser flows and runtime injection remain future work | [`docs/SECRET_STORE.md`](../SECRET_STORE.md) |
-| Runtime secret injection and config delivery | Not implemented — needs the host-agent privilege boundary (ADR-0004, **Proposed**) | [`docs/adr/0004-host-agent-privilege-boundary.md`](../adr/0004-host-agent-privilege-boundary.md) |
+| Runtime secret injection and config delivery | Not implemented — depends on the host-agent privilege boundary (ADR-0004, accepted 2026-11-30 as Option B, not implemented) | [`docs/adr/0004-host-agent-privilege-boundary.md`](../adr/0004-host-agent-privilege-boundary.md) |
 | Live capability probing against real InfluxDB 1.x/2.x/3.x | Delivered for 2.x OSS and 3.x Core (P2L-004/P2L-006); **InfluxDB 1.x is unverified** | [`docs/LIVE_PROBING.md`](../LIVE_PROBING.md) |
 | A server-side `/api/v1/registry/profiles` endpoint | Delivered (P2L-003/P2L-007) | [`docs/REGISTRY_API.md`](../REGISTRY_API.md) |
 | DNS-resolved SSRF checks | Delivered (P2L-004/P2L-006) — pinned peer validation, no proxy, redirects refused | [`docs/LIVE_PROBING.md`](../LIVE_PROBING.md) |
@@ -100,5 +100,6 @@ ADR-0002 and ADR-0003 were accepted separately by the human on 2026-10-21.
 - Capability outcomes are projected from the **detected edition**; per-capability
   evidence and a write proof are not implemented.
 - **InfluxDB 1.x is unverified** (no isolated 1.x instance).
-- Runtime secret injection, host-agent control and packaging remain undecided
-  (ADR-0004/ADR-0005, **Proposed**).
+- Runtime secret injection, host-agent control and packaging remain
+  unimplemented. ADR-0004/ADR-0005 were **accepted on 2026-11-30** as Option B
+  each (see [`phase-5-architecture-gate.md`](phase-5-architecture-gate.md)).

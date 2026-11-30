@@ -158,7 +158,8 @@ The live view manages credentials for a profile. The value is **write-only**:
 - **Rotation** (rewrapping envelopes onto a new master key) and **runtime
   secret delivery** stay disabled. A rotation needs an independently
   authorized synthetic write check, and runtime secret injection depends on the
-  host-agent boundary (ADR-0004, still **Proposed**).
+  host-agent boundary (ADR-0004, accepted 2026-11-30 as Option B and **not
+  implemented**; see [`docs/contracts/runtime.md`](contracts/runtime.md) §14).
 - **Updating** a profile is not implemented: the API supports create, read,
   list and delete, and the UI does not imply an edit flow.
 - **Credential values** are never entered into any other field, displayed,
