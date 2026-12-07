@@ -300,6 +300,75 @@ var migrations = []migration{
 			`CREATE INDEX idx_pipeline_revisions_pipeline ON pipeline_revisions (pipeline_id, revision)`,
 		},
 	},
+	{
+		version: 11,
+		name:    "runtime-states-and-operations",
+		stmts: []string{
+			// runtime_states persists the desired state of each managed Telegraf
+			// runtime (contract §5). desired_generation is a monotonic fencing
+			// token: a stale generation cannot overwrite newer desired state.
+			// No secret value is stored; secret_plan holds only a reference.
+			`CREATE TABLE runtime_states (
+				runtime_id          TEXT PRIMARY KEY,
+				agent_id            TEXT NOT NULL DEFAULT '',
+				desired_generation  INTEGER NOT NULL DEFAULT 0,
+				revision_id         TEXT NOT NULL DEFAULT '',
+				revision_hash       TEXT NOT NULL DEFAULT '',
+				config_digest       TEXT NOT NULL DEFAULT '',
+				image_reference     TEXT NOT NULL DEFAULT '',
+				image_digest        TEXT NOT NULL DEFAULT '',
+				resource_budget_json TEXT NOT NULL DEFAULT '{}',
+				restart_policy      TEXT NOT NULL DEFAULT '',
+				log_budget          INTEGER NOT NULL DEFAULT 0,
+				mapping_pins_json   TEXT NOT NULL DEFAULT '[]',
+				secret_plan_json    TEXT NOT NULL DEFAULT '[]',
+				created_by          TEXT NOT NULL DEFAULT '',
+				created_at          TEXT NOT NULL DEFAULT ''
+			)`,
+			// runtime_observations persists the agent-reported observed state
+			// (contract §5). The API never infers observations.
+			`CREATE TABLE runtime_observations (
+				runtime_id          TEXT NOT NULL,
+				agent_id            TEXT NOT NULL DEFAULT '',
+				container_id        TEXT NOT NULL DEFAULT '',
+				observed_at         TEXT NOT NULL,
+				state               TEXT NOT NULL CHECK (state IN ('unknown','pending','applying','running','degraded','failed','stopped','drifted')),
+				image_digest        TEXT NOT NULL DEFAULT '',
+				config_digest       TEXT NOT NULL DEFAULT '',
+				started_at          TEXT NOT NULL DEFAULT '',
+				restart_count       INTEGER NOT NULL DEFAULT 0,
+				health              TEXT NOT NULL DEFAULT '',
+				exit_code           INTEGER NOT NULL DEFAULT 0,
+				last_error          TEXT NOT NULL DEFAULT '',
+				resource_sample_json TEXT NOT NULL DEFAULT '{}',
+				log_volume_bytes    INTEGER NOT NULL DEFAULT 0,
+				agent_sequence      INTEGER NOT NULL DEFAULT 0,
+				PRIMARY KEY (runtime_id)
+			)`,
+			// runtime_operations records every requested side effect (contract §6).
+			// idempotency_key is unique per (runtime_id, idempotency_key) so a
+			// replay returns the original operation. desired_generation fences
+			// stale retries.
+			`CREATE TABLE runtime_operations (
+				operation_id        TEXT PRIMARY KEY,
+				runtime_id          TEXT NOT NULL,
+				desired_generation  INTEGER NOT NULL,
+				kind                TEXT NOT NULL,
+				idempotency_key     TEXT NOT NULL,
+				requested_by        TEXT NOT NULL DEFAULT '',
+				requested_at        TEXT NOT NULL,
+				state               TEXT NOT NULL CHECK (state IN ('accepted','dispatched','in_progress','succeeded','failed','unknown','cancelled')),
+				agent_operation_id  TEXT NOT NULL DEFAULT '',
+				attempt             INTEGER NOT NULL DEFAULT 1,
+				result_summary      TEXT NOT NULL DEFAULT '',
+				error_code          TEXT NOT NULL DEFAULT '',
+				audit_id            TEXT NOT NULL DEFAULT '',
+				UNIQUE (runtime_id, idempotency_key)
+			)`,
+			`CREATE INDEX idx_runtime_operations_runtime ON runtime_operations (runtime_id, requested_at)`,
+			`CREATE INDEX idx_runtime_operations_state ON runtime_operations (state)`,
+		},
+	},
 }
 
 // SchemaVersion is the schema version this build expects after migration.

@@ -484,19 +484,19 @@ real historian or customer data is involved.
 These are **not** decided by the human approval of 2026-11-30. A dependent
 implementation task must not start until the relevant item is resolved.
 
-| # | Open decision | Blocks |
-| --- | --- | --- |
-| 1 | Exact socket path, group name, protocol encoding and version negotiation | Agent transport implementation |
-| 2 | Agent privilege model (root versus non-root with Docker access) and supervision | Agent packaging |
-| 3 | Role-to-permission mapping for the runtime permissions in §10 | Runtime API and UI authorization |
-| 4 | Whether the API auto-reconciles drift or reports only | Reconciliation behavior |
-| 5 | Capacity/admission policy and host resource accounting | Runtime create admission |
-| 6 | Device passthrough policy for device-polling plugins | Any device-backed runtime |
-| 7 | Log driver, retention and per-runtime log budget defaults | Logs and failure isolation |
-| 8 | Secret configuration directory: tmpfs requirement | Secret delivery |
-| 9 | Base images, digests, signature/provenance and SBOM tooling | ADR-0005 implementation |
-| 10 | Agent image packaging and upgrade/rollback of the agent itself | Deployment packaging |
-| 11 | Multi-host scope (explicitly deferred) | Future phases only |
+| # | Open decision | Blocks | Status |
+| --- | --- | --- | --- |
+| 1 | Exact socket path, group name, protocol encoding and version negotiation | Agent transport implementation | **Resolved 2026-12-07** ([`phase-5-open-decisions-1-3.md`](../decisions/phase-5-open-decisions-1-3.md)) |
+| 2 | Agent privilege model (root versus non-root with Docker access) and supervision | Agent packaging | **Resolved 2026-12-07** ([`phase-5-open-decisions-1-3.md`](../decisions/phase-5-open-decisions-1-3.md)) |
+| 3 | Role-to-permission mapping for the runtime permissions in §10 | Runtime API and UI authorization | **Resolved 2026-12-07** ([`phase-5-open-decisions-1-3.md`](../decisions/phase-5-open-decisions-1-3.md)) |
+| 4 | Whether the API auto-reconciles drift or reports only | Reconciliation behavior | Open |
+| 5 | Capacity/admission policy and host resource accounting | Runtime create admission | Open |
+| 6 | Device passthrough policy for device-polling plugins | Any device-backed runtime | Open |
+| 7 | Log driver, retention and per-runtime log budget defaults | Logs and failure isolation | Open |
+| 8 | Secret configuration directory: tmpfs requirement | Secret delivery | Open |
+| 9 | Base images, digests, signature/provenance and SBOM tooling | ADR-0005 implementation | Open |
+| 10 | Agent image packaging and upgrade/rollback of the agent itself | Deployment packaging | Open |
+| 11 | Multi-host scope (explicitly deferred) | Future phases only | Open |
 
 ## 18. Explicit non-goals
 

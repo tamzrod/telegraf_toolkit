@@ -2,12 +2,18 @@
 
 Short, always-on entry point for OpenHands and development agents; not a project diary.
 
+## CWAL version selector
+
+Default: **V2**. Explicit user selection `use CWAL v1` or `use CWAL v2` overrides the default for the session/package. A selection alone is not permission to implement. Unsupported or conflicting selections: stop and clarify. An existing unfinished package pins its version: resume that version unless the user authorizes a deliberate migration; never mix rules or overwrite unfinished work. Check relevant state before mutation or resume; ordinary read-only questions need no full state reconciliation. If both versions have unfinished work, resolve which package is intended before mutation.
+
+Load only the selected router: [V1](operation cwal.md) or [V2](workflow/v2/ROUTER.md). Resolve version-owned directives and templates within the selected version directory, not by searching for similarly named root files. For V1, existing target-repository runtime paths in its directives remain relative to the target repository root. V2 uses workflow/v2/ and the target ICC map. Project safety and explicit human restrictions always apply. Version selection changes workflow, not permissions. No automatic migration. Report selected version when initiating or resuming work.
+
 ## Authority and commands
 - `IDENTITY.md` sets product scope and constraints; accepted ADRs and relevant `docs/` specifications govern their subjects. Surface conflicts for human decision.
 - Repository source is authoritative; ICC is a context cache, never execution authorization. Distinguish planned, mocked, implemented and verified.
-- `Operation CWAL` → read `operation cwal.md` and execute its authorized work-package lifecycle.
-- `BLACK SHEEP WALL` → read `BLACK_SHEEP_WALL.md` and the minimum relevant ICC context.
-- Only humans authorize work packages, designate work branches and promote `workflow/active_work/` microtasks. Planning does not authorize implementation.
+- `Operation CWAL` → load the selected version router (V2 default: `workflow/v2/ROUTER.md`) and execute its authorized work-package lifecycle.
+- `BLACK SHEEP WALL` → load the selected version MAP directive (V2 default: `workflow/v2/MAP.md`) and the minimum relevant ICC context.
+- Only humans authorize work packages, designate work branches and promote microtasks. Planning does not authorize implementation.
 
 ## Safety invariants
 - Initial baseline is official Telegraf 1.40.1, not a fork. Exact dependency pins and lockfiles; verified production image digests; never floating tags.
