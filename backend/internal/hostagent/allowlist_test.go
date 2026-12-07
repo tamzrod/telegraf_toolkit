@@ -113,11 +113,17 @@ func TestDockerExecutorRefusesNonTmpfsConfigRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load repository allow-list: %v", err)
 	}
+	// Use a directory on the disk-backed root filesystem, not tmpfs.
+	// t.TempDir() may create a tmpfs directory on some systems.
+	diskBackedDir := "/var/tmp/telegraf-toolkit-test-non-tmpfs"
+	os.MkdirAll(diskBackedDir, 0o700)
+	defer os.RemoveAll(diskBackedDir)
+
 	_, err = NewDockerExecutor(DockerConfig{
 		SocketPath: "/var/run/docker.sock",
 		AgentID:    "agent-test",
 		AllowList:  list,
-		ConfigRoot: t.TempDir(),
+		ConfigRoot: diskBackedDir,
 	})
 	if err == nil {
 		t.Fatal("executor accepted a disk-backed configuration root")
