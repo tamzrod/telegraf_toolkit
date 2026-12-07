@@ -74,34 +74,38 @@ if ! command -v docker &> /dev/null; then
     exit 1
 fi
 
-if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
-    log_error "docker-compose is not installed or not in PATH"
+# Check for docker compose (v2) or docker-compose (v1)
+if docker compose version &> /dev/null; then
+    COMPOSE_CMD="docker compose"
+elif command -v docker-compose &> /dev/null; then
+    COMPOSE_CMD="docker-compose"
+else
+    log_error "docker compose is not installed or not in PATH"
     exit 1
 fi
 
 log_info "Docker version: $(docker --version)"
-log_info "Docker Compose version: $(docker-compose --version 2>/dev/null || docker compose version)"
+log_info "Docker Compose command: $COMPOSE_CMD"
 
 # Clean if requested
 if [[ "$CLEAN" == true ]]; then
     log_warn "Cleaning existing containers and volumes..."
-    docker-compose down -v 2>/dev/null || true
-    docker-compose -f docker-compose.yml down -v 2>/dev/null || true
+    $COMPOSE_CMD down -v 2>/dev/null || true
 fi
 
 # Build images
 log_info "Building Docker images..."
 if [[ "$BUILD_ONLY" == true ]]; then
-    docker-compose build
+    $COMPOSE_CMD build
     log_info "Build complete (containers not started)"
     exit 0
 fi
 
-docker-compose build
+$COMPOSE_CMD build
 
 # Start services
 log_info "Starting services..."
-docker-compose up -d
+$COMPOSE_CMD up -d
 
 # Wait for API to be healthy
 log_info "Waiting for API to become healthy..."
@@ -120,7 +124,7 @@ echo
 
 if [[ $WAITED -ge $MAX_WAIT ]]; then
     log_error "API did not become healthy within ${MAX_WAIT}s"
-    log_error "Check logs with: docker-compose logs toolkit-api"
+    log_error "Check logs with: $COMPOSE_CMD logs toolkit-api"
     exit 1
 fi
 
@@ -128,11 +132,11 @@ fi
 log_info "Deployment complete"
 log_info ""
 log_info "Services:"
-docker-compose ps
+$COMPOSE_CMD ps
 log_info ""
 log_info "API endpoint: http://localhost:8080"
 log_info "Health check: http://localhost:8080/api/v1/health"
 log_info ""
-log_info "View logs: docker-compose logs -f"
-log_info "Stop services: docker-compose down"
-log_info "Clean everything: docker-compose down -v"
+log_info "View logs: $COMPOSE_CMD logs -f"
+log_info "Stop services: $COMPOSE_CMD down"
+log_info "Clean everything: $COMPOSE_CMD down -v"

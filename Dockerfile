@@ -11,7 +11,7 @@
 # - No secrets baked in
 
 # Stage 1: Build the SPA
-FROM node:20-alpine AS ui-builder
+FROM node:24.21.0-alpine AS ui-builder
 
 WORKDIR /build/ui
 
@@ -19,7 +19,7 @@ WORKDIR /build/ui
 COPY ui/package*.json ./
 
 # Install dependencies (locked versions)
-RUN npm ci --only=production
+RUN npm ci
 
 # Copy UI source
 COPY ui/ ./
@@ -28,7 +28,7 @@ COPY ui/ ./
 RUN npm run build
 
 # Stage 2: Build the Go API
-FROM golang:1.23-alpine AS api-builder
+FROM golang:1.27.3-alpine AS api-builder
 
 WORKDIR /build
 
