@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/tamzrod/telegraf_toolkit/backend/internal/runtimecontract"
@@ -113,11 +114,27 @@ func TestDockerExecutorRefusesNonTmpfsConfigRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load repository allow-list: %v", err)
 	}
-	// Use a directory on the disk-backed root filesystem, not tmpfs.
-	// t.TempDir() may create a tmpfs directory on some systems.
-	diskBackedDir := "/var/tmp/telegraf-toolkit-test-non-tmpfs"
-	os.MkdirAll(diskBackedDir, 0o700)
-	defer os.RemoveAll(diskBackedDir)
+	// Create a unique temporary directory on the disk-backed root filesystem.
+	// We use os.MkdirTemp with a pattern in /var/tmp to ensure it's not on tmpfs.
+	// The test verifies the filesystem type and cleans up only test-owned files.
+	diskBackedDir, err := os.MkdirTemp("/var/tmp", "telegraf-toolkit-test-non-tmpfs-*")
+	if err != nil {
+		t.Fatalf("create temporary directory: %v", err)
+	}
+	defer func() {
+		if err := os.RemoveAll(diskBackedDir); err != nil {
+			t.Logf("cleanup temporary directory %s: %v", diskBackedDir, err)
+		}
+	}()
+
+	// Verify the directory is not on tmpfs before testing.
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(diskBackedDir, &stat); err != nil {
+		t.Fatalf("stat temporary directory: %v", err)
+	}
+	if stat.Type == 0x01021994 { // tmpfs magic
+		t.Skip("test environment has /var/tmp on tmpfs; cannot test disk-backed refusal")
+	}
 
 	_, err = NewDockerExecutor(DockerConfig{
 		SocketPath: "/var/run/docker.sock",
