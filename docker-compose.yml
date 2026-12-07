@@ -1,0 +1,137 @@
+# Docker Compose for Telegraf Toolkit isolated synthetic deployment
+#
+# This compose file deploys:
+# - The Telegraf Toolkit API + SPA (single container)
+# - Isolated Telegraf runtime containers (managed by the agent)
+#
+# Security constraints:
+# - No Docker socket access for the API container
+# - Non-root users
+# - Isolated networks
+# - No secrets baked in (mounted at runtime)
+# - Resource limits enforced
+
+version: "3.9"
+
+services:
+  # Telegraf Toolkit API + SPA
+  toolkit-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: telegraf-toolkit-api
+    restart: unless-stopped
+    
+    # Non-root user (enforced in Dockerfile)
+    user: "1001:1001"
+    
+    # Port mapping
+    ports:
+      - "8080:8080"
+    
+    # Environment configuration (no secrets)
+    environment:
+      - TELEGRAF_TOOLKIT_ADDR=:8080
+      - TELEGRAF_TOOLKIT_METADATA_PATH=/app/data/metadata.db
+      - TELEGRAF_TOOLKIT_AGENT_ID=agent-synthetic-001
+    
+    # Volume mounts
+    volumes:
+      # Metadata store (persistent)
+      - toolkit-data:/app/data
+      # Configuration (read-only)
+      - ./testing/runtime:/app/config:ro
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
+    
+    # Security constraints
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem where possible
+    read_only: true
+    tmpfs:
+      - /tmp
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/v1/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    
+    # Network isolation
+    networks:
+      - toolkit-network
+    
+    # No Docker socket access
+    # (intentionally omitted)
+
+  # Example isolated Telegraf runtime (managed by the agent)
+  # This is a placeholder showing how runtimes would be deployed
+  # Actual runtimes are created through the API with proper authorization
+  telegraf-runtime-example:
+    image: docker.io/library/telegraf:1.40.1@sha256:REPLACE_WITH_VERIFIED_DIGEST
+    container_name: telegraf-runtime-example
+    restart: unless-stopped
+    
+    # Non-root user (telegraf user in official image)
+    user: "999:999"
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+    
+    # Security constraints
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem
+    read_only: true
+    tmpfs:
+      - /tmp
+    
+    # Configuration mount (read-only)
+    volumes:
+      - ./testing/runtime/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    
+    # Network isolation
+    networks:
+      - toolkit-network
+    
+    # No privileged mode
+    privileged: false
+    
+    # No host namespaces
+    pid: ""
+    ipc: ""
+    
+    # Labels for ownership
+    labels:
+      io.telegraf-toolkit.managed: "true"
+      io.telegraf-toolkit.runtime-id: "example-runtime"
+      io.telegraf-toolkit.agent-id: "agent-synthetic-001"
+
+volumes:
+  toolkit-data:
+    driver: local
+
+networks:
+  toolkit-network:
+    driver: bridge
+    internal: false
