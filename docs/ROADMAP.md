@@ -17,6 +17,7 @@ A checked item reflects repository evidence, not intent. Proposed features and m
 | 5 | Isolated Telegraf Runtime Manager | Architecture gate accepted 2026-11-30 (P5-001): ADR-0004 Option B, ADR-0005 Option B, restricted Unix domain socket, decision-ready runtime contract. **No runtime or agent implemented**; P5-002–P5-010 not authorized |
 | 6 | Independent historian synchronizer and block explorer | Not started |
 | 7 | Production security, interoperability and packaging validation | Not started |
+| 8 (proposed) | Device intelligence and community profile library | **Proposal only**; not authorized or implemented |
 
 Phases identify primary delivery order, not permission to postpone baseline authentication, input validation, secret protection or tests until Phase 7. Work on an enabling shared contract may occur earlier when required by the currently authorized task.
 
@@ -187,6 +188,18 @@ P3-001 added a correction to the "POST-only query" premise: a read-only GET surv
 - [ ] Produce pinned/digest-verified packaging, install/upgrade/rollback documentation and release checks.
 
 **Exit criteria:** supported environments and limits are documented with reproducible evidence; security and operational gates pass before production release.
+
+## Proposed Phase 8 — Device intelligence and community library
+
+**Status:** Concept proposal only. This phase is not an active or authorized CWAL package; scope, sequencing and architecture require future human review.
+
+- [ ] Establish portable, versioned device profiles distinct from device instances (no stored or shared network addresses, site identifiers or secrets).
+- [ ] Develop permissioned, read-only, bounded protocol explorers for SNMP OIDs and OPC UA nodes; add device point selection and mapping into supported Telegraf configurations.
+- [ ] Define manufacturer/model/firmware-specific Modbus register maps and standards-based SunSpec model discovery, with provenance, compatibility and no control-register writes by default.
+- [ ] Provide offline import/export and GitHub-first community contribution, license/provenance review, security redaction and evidence-based profile trust labels.
+- [ ] Evaluate broader plugin-specific discovery recipes only after representative workflows and verified Telegraf support.
+
+**Proposed exit criteria:** users can load or discover tested device points, select and map telemetry, produce compatible reviewed Telegraf configurations, and share sanitized portable profiles without a mandatory hosted service.
 
 ## Development and CWAL execution policy
 

@@ -41,6 +41,10 @@ Telegraf Toolkit provides a unified control plane for configuring telemetry pipe
 3. **Database Synchronizer:** Drag databases, measurements, or selected fields into sync jobs. Compare counts by time block **per measurement**, mark affected blocks, selectively backfill and verify.
 4. **Canonical Registry / Taglist Mapper:** Browse measurements, fields and tags; drag into destination measurements; rename fields for canonical compliance; transform units; import/export reusable canonical schemas and mapping profiles.
 
+## Proposed future direction — Device Intelligence & Community Library
+
+A future, **not yet authorized or implemented** extension would add device-first discovery (SNMP OIDs, OPC UA nodes, Modbus model register maps and SunSpec models), selectable telemetry points, and an offline-capable community-maintained library of provenance-tracked, sanitized device profiles. See the proposed Phase 8 in the [Roadmap](docs/ROADMAP.md).
+
 ## Design commitments
 
 - Live collection and historical synchronization have independent lifecycles.
