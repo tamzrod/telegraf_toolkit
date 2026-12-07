@@ -57,6 +57,7 @@ export type RequestOptions = {
   signal?: AbortSignal;
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
+  headers?: Record<string, string>;
 };
 
 /**
@@ -80,6 +81,9 @@ export async function requestJson<T>(
   }
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
+  }
+  if (options.headers !== undefined) {
+    Object.assign(headers, options.headers);
   }
 
   const response = await fetch(url, {

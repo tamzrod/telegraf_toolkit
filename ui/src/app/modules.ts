@@ -35,7 +35,7 @@ export const MODULES: ModuleDefinition[] = [
     label: "Runtimes",
     description:
       "Isolated Telegraf runtimes: status, logs, restart and pinned image version.",
-    status: "not implemented",
+    status: "partial",
   },
   {
     id: "pipelines",

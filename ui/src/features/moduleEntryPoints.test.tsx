@@ -41,13 +41,14 @@ vi.spyOn(globalThis, "fetch").mockResolvedValue(
 
 describe("feature module entry points", () => {
   const nonOverviewModules = MODULES.filter((module) => module.path !== "/");
-  // Databases, Canonical Mapper and Pipelines have authorized partial pages.
+  // Databases, Canonical Mapper, Pipelines and Runtimes have authorized partial pages.
   // Their boundaries are asserted in their own feature tests.
   const inertModules = nonOverviewModules.filter(
     (module) =>
       module.id !== "databases" &&
       module.id !== "canonical-mapper" &&
-      module.id !== "pipelines",
+      module.id !== "pipelines" &&
+      module.id !== "runtimes",
   );
 
   it("registers exactly the eight primary areas", () => {

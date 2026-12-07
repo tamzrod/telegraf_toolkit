@@ -5,8 +5,7 @@
  * authorized server-side; the UI never trusts its own state for security.
  */
 
-import { requestJson, ApiError } from "./client";
-import { getSessionToken } from "./session";
+import { requestJson } from "./client";
 
 /** Runtime state as reported by the backend. */
 export type RuntimeState =
@@ -33,10 +32,13 @@ export type RuntimeOperation = {
   kind: string;
   desired_generation: number;
   state: string;
-  started_at: string;
-  finished_at?: string;
+  requested_by: string;
+  requested_at: string;
+  updated_at: string;
+  result?: string;
   error_code?: string;
-  error_message?: string;
+  audit_id?: string;
+  idempotency_key: string;
 };
 
 /** A runtime as returned by the API. */
@@ -65,70 +67,33 @@ export type RuntimeListResponse = {
   runtimes: Runtime[];
 };
 
-/** Request to create a new runtime. */
-export type CreateRuntimeRequest = {
-  runtime_id: string;
-  image: string;
-  config_digest: string;
-  restart_policy: string;
-  budget: {
-    cpu_shares?: number;
-    memory_bytes?: number;
-    pids_limit?: number;
-  };
-  log_budget: {
-    max_bytes: number;
-    max_files: number;
-  };
-  secret_plan?: string[];
+/** Request to deploy a runtime (create or update). */
+export type DeployRuntimeRequest = {
+  pipeline_id: string;
+  revision: number;
+  secret_refs?: string[];
+  expected_generation: number;
 };
 
-/** Request to update a runtime. */
-export type UpdateRuntimeRequest = {
-  desired_generation: number;
-  image?: string;
-  config_digest?: string;
-  restart_policy?: string;
-  budget?: {
-    cpu_shares?: number;
-    memory_bytes?: number;
-    pids_limit?: number;
-  };
-  log_budget?: {
-    max_bytes: number;
-    max_files: number;
-  };
-  secret_plan?: string[];
-};
-
-/** Response from POST /api/v1/runtimes */
-export type CreateRuntimeResponse = {
+/** Response from runtime deploy/rollback/control operations. */
+export type RuntimeOperationResult = {
+  operation_id: string;
+  operation: string;
+  state: string;
   runtime_id: string;
   desired_generation: number;
-  state: RuntimeState;
+  drifted: boolean;
+  idempotency_key: string;
+  result?: string;
+  error_code?: string;
+  observed_state?: string;
+  observed_at?: string;
 };
 
 /** Request to control a runtime (start/stop/restart). */
 export type ControlRuntimeRequest = {
-  desired_generation: number;
-};
-
-/** Response from runtime control operations. */
-export type ControlRuntimeResponse = {
-  runtime_id: string;
-  desired_generation: number;
-  state: RuntimeState;
-};
-
-/** Request to remove a runtime. */
-export type RemoveRuntimeRequest = {
-  desired_generation: number;
-};
-
-/** Response from DELETE /api/v1/runtimes/{id} */
-export type RemoveRuntimeResponse = {
-  runtime_id: string;
-  state: "removed";
+  expected_generation: number;
+  timeout_seconds?: number;
 };
 
 /** Logs response from GET /api/v1/runtimes/{id}/logs */
@@ -151,6 +116,24 @@ export type RuntimeStatsResponse = {
   pids?: number;
   stale: boolean;
   observed_at: string;
+};
+
+/** Audit event from GET /api/v1/runtimes/{id}/audit */
+export type RuntimeAuditEvent = {
+  actor: string;
+  permission: string;
+  runtime_id: string;
+  operation_id?: string;
+  desired_generation?: number;
+  revision_id?: string;
+  outcome: string;
+  error_code?: string;
+  at: string;
+};
+
+/** Response from GET /api/v1/runtimes/{id}/audit */
+export type RuntimeAuditResponse = {
+  events: RuntimeAuditEvent[];
 };
 
 /**
@@ -182,77 +165,68 @@ export async function getRuntime(
 }
 
 /**
- * Create a new runtime.
+ * Deploy a runtime (create or update).
  * Requires: runtime.deploy permission.
  */
-export async function createRuntime(
-  request: CreateRuntimeRequest,
+export async function deployRuntime(
+  request: DeployRuntimeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<CreateRuntimeResponse> {
-  const token = getSessionToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "Idempotency-Key": idempotencyKey,
-  };
-  if (token !== "") {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${API_BASE}/runtimes`, {
-    method: "POST",
-    headers,
-    signal,
-    body: JSON.stringify(request),
-  });
-
-  if (!response.ok) {
-    throw new ApiError(`request failed with status ${response.status}`, {
-      status: response.status,
-      url: `${API_BASE}/runtimes`,
-    });
-  }
-
-  return response.json() as Promise<CreateRuntimeResponse>;
+): Promise<RuntimeOperationResult> {
+  return requestJson<RuntimeOperationResult>(
+    "/runtimes",
+    isRuntimeOperationResult,
+    {
+      signal,
+      method: "POST",
+      body: request,
+      headers: { "Idempotency-Key": idempotencyKey },
+    },
+  );
 }
 
 /**
- * Update an existing runtime.
+ * Deploy a runtime update.
  * Requires: runtime.deploy permission.
  */
 export async function updateRuntime(
   runtimeId: string,
-  request: UpdateRuntimeRequest,
+  request: DeployRuntimeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<Runtime> {
-  const token = getSessionToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "Idempotency-Key": idempotencyKey,
-  };
-  if (token !== "") {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(
-    `${API_BASE}/runtimes/${encodeURIComponent(runtimeId)}`,
+): Promise<RuntimeOperationResult> {
+  return requestJson<RuntimeOperationResult>(
+    `/runtimes/${encodeURIComponent(runtimeId)}/deploy`,
+    isRuntimeOperationResult,
     {
-      method: "PUT",
-      headers,
       signal,
-      body: JSON.stringify(request),
+      method: "POST",
+      body: request,
+      headers: { "Idempotency-Key": idempotencyKey },
     },
   );
+}
 
-  if (!response.ok) {
-    throw new ApiError(`request failed with status ${response.status}`, {
-      status: response.status,
-      url: `${API_BASE}/runtimes/${runtimeId}`,
-    });
-  }
-
-  return response.json() as Promise<Runtime>;
+/**
+ * Rollback a runtime to a previous revision.
+ * Requires: runtime.deploy permission.
+ */
+export async function rollbackRuntime(
+  runtimeId: string,
+  request: DeployRuntimeRequest,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+): Promise<RuntimeOperationResult> {
+  return requestJson<RuntimeOperationResult>(
+    `/runtimes/${encodeURIComponent(runtimeId)}/rollback`,
+    isRuntimeOperationResult,
+    {
+      signal,
+      method: "POST",
+      body: request,
+      headers: { "Idempotency-Key": idempotencyKey },
+    },
+  );
 }
 
 /**
@@ -264,7 +238,7 @@ export async function startRuntime(
   request: ControlRuntimeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<ControlRuntimeResponse> {
+): Promise<RuntimeOperationResult> {
   return controlRuntime(
     runtimeId,
     "start",
@@ -283,7 +257,7 @@ export async function stopRuntime(
   request: ControlRuntimeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<ControlRuntimeResponse> {
+): Promise<RuntimeOperationResult> {
   return controlRuntime(
     runtimeId,
     "stop",
@@ -302,7 +276,7 @@ export async function restartRuntime(
   request: ControlRuntimeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<ControlRuntimeResponse> {
+): Promise<RuntimeOperationResult> {
   return controlRuntime(
     runtimeId,
     "restart",
@@ -318,37 +292,18 @@ export async function restartRuntime(
  */
 export async function removeRuntime(
   runtimeId: string,
-  request: RemoveRuntimeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<RemoveRuntimeResponse> {
-  const token = getSessionToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "Idempotency-Key": idempotencyKey,
-  };
-  if (token !== "") {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(
-    `${API_BASE}/runtimes/${encodeURIComponent(runtimeId)}`,
+): Promise<RuntimeOperationResult> {
+  return requestJson<RuntimeOperationResult>(
+    `/runtimes/${encodeURIComponent(runtimeId)}`,
+    isRuntimeOperationResult,
     {
-      method: "DELETE",
-      headers,
       signal,
-      body: JSON.stringify(request),
+      method: "DELETE",
+      headers: { "Idempotency-Key": idempotencyKey },
     },
   );
-
-  if (!response.ok) {
-    throw new ApiError(`request failed with status ${response.status}`, {
-      status: response.status,
-      url: `${API_BASE}/runtimes/${runtimeId}`,
-    });
-  }
-
-  return response.json() as Promise<RemoveRuntimeResponse>;
 }
 
 /**
@@ -362,8 +317,8 @@ export async function getRuntimeLogs(
   signal?: AbortSignal,
 ): Promise<RuntimeLogsResponse> {
   const params = new URLSearchParams();
-  if (tail !== undefined) params.set("tail", tail.toString());
-  if (since !== undefined) params.set("since", since);
+  if (tail !== undefined) params.set("tail_lines", tail.toString());
+  if (since !== undefined) params.set("since_unix", since);
 
   const query = params.toString();
   const path = `/runtimes/${encodeURIComponent(runtimeId)}/logs${query ? `?${query}` : ""}`;
@@ -388,6 +343,22 @@ export async function getRuntimeStats(
     isRuntimeStatsResponse,
     { signal },
   );
+}
+
+/**
+ * Get runtime audit events.
+ * Requires: audit.read permission.
+ */
+export async function getRuntimeAudit(
+  runtimeId: string,
+  signal?: AbortSignal,
+): Promise<RuntimeAuditEvent[]> {
+  const response = await requestJson<RuntimeAuditResponse>(
+    `/runtimes/${encodeURIComponent(runtimeId)}/audit`,
+    isRuntimeAuditResponse,
+    { signal },
+  );
+  return response.events;
 }
 
 // Type guards for runtime API responses
@@ -417,6 +388,20 @@ function isRuntime(value: unknown): value is Runtime {
   );
 }
 
+function isRuntimeOperationResult(value: unknown): value is RuntimeOperationResult {
+  if (typeof value !== "object" || value === null) return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.operation_id === "string" &&
+    typeof obj.operation === "string" &&
+    typeof obj.state === "string" &&
+    typeof obj.runtime_id === "string" &&
+    typeof obj.desired_generation === "number" &&
+    typeof obj.drifted === "boolean" &&
+    typeof obj.idempotency_key === "string"
+  );
+}
+
 function isRuntimeLogsResponse(value: unknown): value is RuntimeLogsResponse {
   if (typeof value !== "object" || value === null) return false;
   const obj = value as Record<string, unknown>;
@@ -438,6 +423,25 @@ function isRuntimeStatsResponse(value: unknown): value is RuntimeStatsResponse {
   );
 }
 
+function isRuntimeAuditResponse(value: unknown): value is RuntimeAuditResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const obj = value as Record<string, unknown>;
+  if (!Array.isArray(obj.events)) return false;
+  return obj.events.every(isRuntimeAuditEvent);
+}
+
+function isRuntimeAuditEvent(value: unknown): value is RuntimeAuditEvent {
+  if (typeof value !== "object" || value === null) return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.actor === "string" &&
+    typeof obj.permission === "string" &&
+    typeof obj.runtime_id === "string" &&
+    typeof obj.outcome === "string" &&
+    typeof obj.at === "string"
+  );
+}
+
 // Helper for control operations
 async function controlRuntime(
   runtimeId: string,
@@ -445,34 +449,15 @@ async function controlRuntime(
   request: ControlRuntimeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<ControlRuntimeResponse> {
-  const token = getSessionToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "Idempotency-Key": idempotencyKey,
-  };
-  if (token !== "") {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(
-    `${API_BASE}/runtimes/${encodeURIComponent(runtimeId)}/${action}`,
+): Promise<RuntimeOperationResult> {
+  return requestJson<RuntimeOperationResult>(
+    `/runtimes/${encodeURIComponent(runtimeId)}/${action}`,
+    isRuntimeOperationResult,
     {
-      method: "POST",
-      headers,
       signal,
-      body: JSON.stringify(request),
+      method: "POST",
+      body: request,
+      headers: { "Idempotency-Key": idempotencyKey },
     },
   );
-
-  if (!response.ok) {
-    throw new ApiError(`request failed with status ${response.status}`, {
-      status: response.status,
-      url: `${API_BASE}/runtimes/${runtimeId}/${action}`,
-    });
-  }
-
-  return response.json() as Promise<ControlRuntimeResponse>;
 }
-
-const API_BASE = "/api/v1";

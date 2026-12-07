@@ -158,7 +158,7 @@ function RuntimeDetail({
     setActionLoading(action);
     try {
       const idempotencyKey = `${action}-${runtime.runtime_id}-${Date.now()}`;
-      const request = { desired_generation: runtime.desired_generation };
+      const request = { expected_generation: runtime.desired_generation };
 
       switch (action) {
         case "start":
@@ -185,7 +185,7 @@ function RuntimeDetail({
   if (loading) {
     return (
       <div className="p-6">
-        <div className="text-gray-600">Loading runtime...</div>
+        <div role="status" className="text-gray-600">Loading runtime...</div>
       </div>
     );
   }
@@ -193,7 +193,7 @@ function RuntimeDetail({
   if (error) {
     return (
       <div className="p-6">
-        <div className="rounded bg-red-50 border border-red-200 p-4">
+        <div role="alert" className="rounded bg-red-50 border border-red-200 p-4">
           <div className="text-red-900 font-medium">Error</div>
           <div className="text-red-700 text-sm mt-1">{error}</div>
         </div>
@@ -210,7 +210,7 @@ function RuntimeDetail({
   if (!runtime) {
     return (
       <div className="p-6">
-        <div className="text-gray-600">Runtime not found</div>
+        <div role="status" className="text-gray-600">Runtime not found</div>
         <button
           onClick={onBack}
           className="mt-4 rounded bg-gray-200 px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-300"
@@ -396,7 +396,7 @@ function RuntimeDetail({
                   </span>
                 </div>
                 <div className="mt-1 text-xs text-gray-600">
-                  {op.state} • {new Date(op.started_at).toLocaleString()}
+                  {op.state} • {new Date(op.requested_at).toLocaleString()}
                 </div>
               </div>
             ))}
@@ -464,18 +464,18 @@ export function RuntimesPage() {
 
       <div className="p-6">
         {loading && (
-          <div className="text-gray-600">Loading runtimes...</div>
+          <div role="status" className="text-gray-600">Loading runtimes...</div>
         )}
 
         {error && (
-          <div className="rounded bg-red-50 border border-red-200 p-4">
+          <div role="alert" className="rounded bg-red-50 border border-red-200 p-4">
             <div className="text-red-900 font-medium">Error</div>
             <div className="text-red-700 text-sm mt-1">{error}</div>
           </div>
         )}
 
         {!loading && !error && runtimes.length === 0 && (
-          <div className="rounded border border-gray-300 bg-white p-8 text-center">
+          <div role="status" className="rounded border border-gray-300 bg-white p-8 text-center">
             <div className="text-gray-600">No runtimes configured</div>
             <div className="text-sm text-gray-500 mt-2">
               Runtimes are created through the API with proper authorization.

@@ -198,15 +198,18 @@ describe("application shell", () => {
       }),
     );
 
-    // Databases and Canonical Mapper call the typed registry endpoint for
-    // their explicitly labeled mock workflows, so they are exercised
-    // separately (see DatabasesPage.test and CanonicalMapperPage.test). The
-    // remaining inert pages must issue no request beyond health.
+    // Databases, Canonical Mapper, Pipelines and Runtimes call the typed API
+    // endpoints for their explicitly labeled partial workflows, so they are
+    // exercised separately (see DatabasesPage.test, CanonicalMapperPage.test,
+    // PipelinesPage.test and RuntimesPage.test). The remaining inert pages must
+    // issue no request beyond health.
     for (const module of MODULES.filter(
       (entry) =>
         entry.path !== "/" &&
         entry.id !== "databases" &&
-        entry.id !== "canonical-mapper",
+        entry.id !== "canonical-mapper" &&
+        entry.id !== "pipelines" &&
+        entry.id !== "runtimes",
     )) {
       renderApp(module.path);
       await screen.findByRole("heading", { level: 1, name: module.label });
