@@ -1,20 +1,19 @@
 # V2 latest handoff
-Package reference: P5-002-runtime-metadata-model
-Checkpoint reference: 1
-Original intent / constraints: Implement P5-002 runtime metadata model per planning/phase-5/README.md and docs/contracts/runtime.md §5-§6.
-Significant progress / verified findings: P5-002 COMPLETE. Migration 11 creates runtime_states, runtime_observations, runtime_operations tables. RuntimeRepository provides generation-fenced state writes, observation upserts, and idempotent operation creation. All 9 new tests pass; all existing tests pass; go vet clean.
-Decisions and rationale: Followed existing migration pattern (sequential integer, append-only). Used ON CONFLICT DO UPDATE for upserts. Generation fencing via expected-generation check inside transaction. Idempotency via UNIQUE(runtime_id, idempotency_key) with conflict detection.
+Package reference: P5-003-agent-control-skeleton
+Checkpoint reference: 3
+Original intent / constraints: Implement P5-003 agent control skeleton per contract §11-§13.
+Significant progress / verified findings: P5-003 COMPLETE. Agent package implements UDS socket lifecycle, SO_PEERCRED peer authentication, length-prefixed JSON frame protocol with version refusal, 16 MiB frame limit, TCP refusal, operation allow-list enforcement and explicit denial list. Fake executor for protocol tests. All 9 tests pass; full backend test suite passes; go vet clean.
+Decisions and rationale: Used syscall.GetsockoptUcred for SO_PEERCRED (Linux). Listener closed on context cancellation to unblock Accept.
 Relevant ICC/source references / changed paths:
-  - backend/internal/metadatastore/migrations.go (migration 11 added)
-  - backend/internal/metadatastore/runtime_repository.go (new)
-  - backend/internal/metadatastore/runtime_repository_test.go (new)
-  - backend/internal/metadatastore/store.go (Runtimes() accessor added)
+  - backend/internal/agent/agent.go (new)
+  - backend/internal/agent/agent_test.go (new)
 Test results / evidence / source and environment provenance:
-  - go test ./internal/metadatastore/ -count=1 → PASS (0.373s)
+  - go test ./internal/agent/ -count=1 → PASS (0.070s)
+  - go test ./... -count=1 → all PASS
   - go vet ./... → clean
-  - Go toolchain: system go (backend module)
+  - Go 1.27.3 linux/amd64
 Unresolved issues: NONE
-Next exact safe action: P5-003 (agent control skeleton) is next in queue, unblocked by decision 1 resolution.
+Next exact safe action: P5-004 (agent Docker executor) is next, unblocked by decision 2.
 Observed Git HEAD / local overlay / last verified remote checkpoint: local working tree, uncommitted
 Latest unsuccessful attempt / reason / evidence (reference state counters): NONE
 Split decision / parent-child references / preserved progress: NONE
