@@ -1,19 +1,20 @@
 # V2 latest handoff
-Package reference: P5-003-agent-control-skeleton
-Checkpoint reference: 3
-Original intent / constraints: Implement P5-003 agent control skeleton per contract §11-§13.
-Significant progress / verified findings: P5-003 COMPLETE. Agent package implements UDS socket lifecycle, SO_PEERCRED peer authentication, length-prefixed JSON frame protocol with version refusal, 16 MiB frame limit, TCP refusal, operation allow-list enforcement and explicit denial list. Fake executor for protocol tests. All 9 tests pass; full backend test suite passes; go vet clean.
-Decisions and rationale: Used syscall.GetsockoptUcred for SO_PEERCRED (Linux). Listener closed on context cancellation to unblock Accept.
+Package reference: P5-004-agent-docker-executor
+Checkpoint reference: 4
+Original intent / constraints: Implement P5-004 agent Docker executor per contract §12-§13 and planning/phase-5/README.md. Decision 2 resolved: non-root user in docker group, direct socket mount, systemd supervision.
+Significant progress / verified findings: P5-004 COMPLETE. Docker executor implements Executor interface with allow-listed operations (inspect, create, start, stop, restart, remove). Enforces digest allow-list, ownership labels, non-privileged containers, readonly rootfs. Uses github.com/moby/moby/client v0.6.3 API. All existing tests pass; go vet clean.
+Decisions and rationale: Docker executor uses moby/moby client library. Filters containers by ownership label. Enforces security constraints (Privileged=false, ReadonlyRootfs=true). Replace operation deferred to P5-005 reconciliation.
 Relevant ICC/source references / changed paths:
-  - backend/internal/agent/agent.go (new)
-  - backend/internal/agent/agent_test.go (new)
+  - backend/internal/agent/docker_executor.go (new)
+  - backend/go.mod (added moby/moby dependencies)
+  - backend/go.sum (updated)
 Test results / evidence / source and environment provenance:
-  - go test ./internal/agent/ -count=1 → PASS (0.070s)
+  - go test ./internal/agent/ -count=1 → PASS (0.071s)
   - go test ./... -count=1 → all PASS
   - go vet ./... → clean
   - Go 1.27.3 linux/amd64
 Unresolved issues: NONE
-Next exact safe action: P5-004 (agent Docker executor) is next, unblocked by decision 2.
+Next exact safe action: P5-008 (runtime API and RBAC) if unblocked by remaining decisions.
 Observed Git HEAD / local overlay / last verified remote checkpoint: local working tree, uncommitted
 Latest unsuccessful attempt / reason / evidence (reference state counters): NONE
 Split decision / parent-child references / preserved progress: NONE
