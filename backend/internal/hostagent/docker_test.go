@@ -62,6 +62,8 @@ func newDockerTestExecutor(t *testing.T) *DockerExecutor {
 		AllowList:   repoAllowList(t),
 		ConfigRoot:  tmpfsConfigRoot(t),
 		NetworkMode: "bridge",
+		RuntimeUID:  os.Getuid(),
+		RuntimeGID:  os.Getgid(),
 	})
 	if err != nil {
 		t.Fatalf("new docker executor: %v", err)
