@@ -56,7 +56,7 @@ func main() {
 	registry, store := openRegistry(*storePath, *keyPath)
 	api := openRegistryAPI(registry, *tokenPath, *allowTestProbe)
 	pipelines := openPipelineAPI(store, *tokenPath)
-	runtimes := openRuntimeAPI(store, *tokenPath, *agentSocket, *policyPath)
+	runtimes := openRuntimeAPI(store, *tokenPath, *agentSocket, *policyPath, *keyPath)
 
 	srv := &http.Server{
 		Addr:              *addr,
@@ -158,7 +158,7 @@ func attachSecretStore(service *registryservice.Service, store *metadatastore.St
 // The platform policy fixes the image, budgets and log retention for the whole
 // installation (section 9): a caller never chooses them and this process never
 // invents them.
-func openRuntimeAPI(store *metadatastore.Store, tokenPath, agentSocket, policyPath string) *runtimeapi.API {
+func openRuntimeAPI(store *metadatastore.Store, tokenPath, agentSocket, policyPath, keyPath string) *runtimeapi.API {
 	if store == nil || tokenPath == "" || agentSocket == "" || policyPath == "" {
 		if store != nil {
 			log.Printf("runtime routes disabled: token file, agent socket and runtime policy are all required")
@@ -195,6 +195,67 @@ func openRuntimeAPI(store *metadatastore.Store, tokenPath, agentSocket, policyPa
 		log.Printf("runtime routes disabled: %v", err)
 		return nil
 	}
+
+	// Wire the protected envelope secret resolver into the runtime service (PM-014).
+	// The secret store is attached only when a master key file is configured and loads
+	// successfully. Without a key the runtime service still serves metadata but cannot
+	// resolve credential references, so deployments with secrets fail closed.
+	if keyPath != "" {
+		keyring, err := secretstore.LoadKeyring(keyPath)
+		if err != nil {
+			log.Printf("runtime secret store unavailable (%s): %v", keyPath, err)
+			// Fail closed: runtime routes are disabled when the secret store cannot be
+			// loaded, because a deployment with secrets would fail anyway.
+			return nil
+		}
+		secrets, err := secretstore.New(secretstore.Options{
+			Keyring:   keyring,
+			Envelopes: store.SecretEnvelopes(),
+			Audit:     store.Audit(),
+		})
+		if err != nil {
+			log.Printf("runtime secret store unavailable: %v", err)
+			return nil
+		}
+		service.SetSecrets(runtimeservice.EnvelopeSecrets{Store: secrets})
+		log.Printf("runtime secret store ready (active key %s)", keyring.ActiveKeyID())
+	} else {
+		log.Printf("no master key file configured; runtime credential resolution is unavailable")
+	}
+
+	// Wire startup recovery of persisted in-flight operations (PM-015).
+	// This reconciles operation records after an API restart or reboot without
+	// replaying mutations or causing duplicate side effects.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	recoveryResult, err := service.Recover(ctx)
+	if err != nil {
+		log.Printf("runtime startup recovery failed: %v", err)
+		// Recovery failure is not fatal: the service can still serve requests,
+		// but in-flight operations may need manual reconciliation.
+	} else {
+		log.Printf("runtime startup recovery complete: %d unknown, %d cancelled", recoveryResult.Unknown, recoveryResult.Cancelled)
+	}
+
+	// Wire startup reconciliation (report-only) (PM-015).
+	// This inspects every runtime and reports drift without auto-repair or
+	// implicit runtime start. Operators can review the drift report and decide
+	// whether to deploy corrections.
+	driftReports, err := service.Reconcile(ctx)
+	if err != nil {
+		log.Printf("runtime startup reconciliation failed: %v", err)
+		// Reconciliation failure is not fatal: the service can still serve requests.
+	} else if len(driftReports) > 0 {
+		log.Printf("runtime startup reconciliation found %d drift reports (report-only, no auto-repair)", len(driftReports))
+		for _, report := range driftReports {
+			if report.Drifted {
+				log.Printf("  drift: runtime %s: generation %d, state %s, last error: %s", report.RuntimeID, report.Generation, report.State, report.LastError)
+			}
+		}
+	} else {
+		log.Printf("runtime startup reconciliation found no drift")
+	}
+
 	api, err := runtimeapi.New(service, authenticator, policy.AgentID)
 	if err != nil {
 		log.Printf("runtime routes disabled: %v", err)
