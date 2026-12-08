@@ -539,6 +539,35 @@ Docker operations, Compose files, secret access, production deployment,
 historian writes, dependency upgrades, image pulls, PR creation or merge. It
 records a decision-ready boundary for human review.
 
+## 19. Bounded overlap during replacement (OE-006)
+
+**Accepted design concern.** The blue/green replacement strategy creates a bounded period where both the old and new collector containers exist simultaneously. This is a deliberate trade-off to preserve the old collector's actual bytes and digest during failed replacement (PM-006, §6.4).
+
+### 19.1 Overlap window
+
+- **Duration:** The overlap window is bounded by the time required to create, start and verify the new container. In normal operation this is seconds; in failure cases it may extend until the failed attempt is cleaned.
+- **Resource accounting:** During overlap, both containers consume their declared CPU, memory, PID and log budgets. The admission check (§9) excludes the runtime being replaced from the capacity count, so a replacement does not refuse itself due to its own overlap.
+- **Duplicate-poll risk:** Both collectors may poll the same endpoints during overlap. This can cause:
+  - Duplicate measurements in the historian (if both are writing).
+  - Increased load on polled endpoints.
+  - Conflicting observations if the endpoints have side effects.
+- **Duplicate-write risk:** If both collectors are configured to write to the same historian or output, duplicate writes occur. The contract does not prevent this; it is a deployment configuration concern.
+
+### 19.2 Mitigation and operational guidance
+
+- **Bounded overlap is accepted:** The contract does not switch to stop-first replacement without explicit human architectural approval, because stop-first cannot preserve the old collector's bytes and digest during a failed new-container start.
+- **Deployment configuration:** Operators should configure collectors to avoid duplicate writes during planned replacements, or accept the duplicate-write risk as part of the replacement strategy.
+- **Monitoring:** Operators should monitor for duplicate measurements or increased endpoint load during replacement windows.
+- **Failure cleanup:** On failed replacement, the agent cleans only the owned failed attempt (the new container), preserving the old container and its configuration. The overlap window ends when the failed attempt is removed.
+
+### 19.3 Residual risk
+
+- **Historian integrity:** Duplicate writes during overlap are not prevented by the contract. Historian deduplication or idempotent writes are deployment concerns outside this contract's scope.
+- **Endpoint load:** Duplicate polling during overlap may increase load on polled endpoints. Operators should ensure endpoints can tolerate brief duplicate requests.
+- **Resource contention:** Both containers consume resources during overlap. The admission check ensures the host has capacity for the overlap, but operators should monitor for resource contention.
+
+**This section documents the accepted design concern. It does not authorize a change to stop-first replacement, which requires explicit human architectural approval.**
+
 ## References
 
 - [`IDENTITY.md`](../../IDENTITY.md)

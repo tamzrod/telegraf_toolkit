@@ -210,8 +210,8 @@ func (e *DockerExecutor) apply(ctx context.Context, spec CreateSpec, replace boo
 		return Outcome{}, err
 	}
 	if existing != nil {
-		if !isManaged(existing.Labels, spec.RuntimeID) {
-			return Outcome{}, NewError(runtimecontract.CodeUnmanagedContainer, "an unmanaged container already uses this runtime id")
+		if !isManagedByAgent(existing.Labels, spec.RuntimeID, e.cfg.AgentID) {
+			return Outcome{}, NewError(runtimecontract.CodeUnmanagedContainer, "an unmanaged or foreign-agent container already uses this runtime id")
 		}
 		if !replace {
 			// A duplicate create delivery: if the existing container already
@@ -400,7 +400,10 @@ func (e *DockerExecutor) verifyLocalImage(ctx context.Context, image runtimecont
 }
 
 func (e *DockerExecutor) writeRuntimeConfig(spec CreateSpec) (string, error) {
-	dir := filepath.Join(e.cfg.ConfigRoot, spec.RuntimeID)
+	// Per-generation configuration path: {ConfigRoot}/{runtimeID}/g{generation}/telegraf.conf
+	// This ensures each generation has an immutable configuration directory and
+	// a failed replacement does not touch the previous generation's config (PM-007).
+	dir := filepath.Join(e.cfg.ConfigRoot, spec.RuntimeID, fmt.Sprintf("g%d", spec.Generation))
 	if err := os.MkdirAll(dir, runtimeConfigDirMode); err != nil {
 		return "", NewError(runtimecontract.CodeInternal, "create runtime configuration directory: "+err.Error())
 	}
@@ -509,10 +512,16 @@ func (e *DockerExecutor) containerName(runtimeID string, generation int) string 
 }
 
 // findRuntimeContainer returns the highest-generation managed container for a
-// runtime, or nil. It queries by the Toolkit runtime label, so an unmanaged
-// container is never returned as "the" container.
+// runtime, or nil. It queries by the Toolkit runtime label AND the agent ID, so
+// an unmanaged container or a container belonging to a different agent
+// installation is never returned as "the" container (PM-006, runtime contract §3).
 func (e *DockerExecutor) findRuntimeContainer(ctx context.Context, runtimeID string) (*dockerContainerSummary, error) {
-	filters, err := jsonFilter(map[string][]string{"label": {LabelRuntimeID + "=" + runtimeID}})
+	filters, err := jsonFilter(map[string][]string{
+		"label": {
+			LabelRuntimeID + "=" + runtimeID,
+			LabelAgentID + "=" + e.cfg.AgentID,
+		},
+	})
 	if err != nil {
 		return nil, NewError(runtimecontract.CodeInternal, err.Error())
 	}
@@ -524,7 +533,7 @@ func (e *DockerExecutor) findRuntimeContainer(ctx context.Context, runtimeID str
 	var selected *dockerContainerSummary
 	for i := range containers {
 		candidate := containers[i]
-		if !isManaged(candidate.Labels, runtimeID) {
+		if !isManagedByAgent(candidate.Labels, runtimeID, e.cfg.AgentID) {
 			continue
 		}
 		if selected == nil || labelInt(candidate.Labels, LabelGeneration) > labelInt(selected.Labels, LabelGeneration) {
@@ -601,8 +610,10 @@ func (e *DockerExecutor) observeContainerID(ctx context.Context, containerID str
 	}
 	// The observed configuration digest is recomputed from the file this agent
 	// manages, so a modified file is detected rather than trusted from a label.
+	// Read from the per-generation config path (PM-007).
 	if observation.Managed {
-		if digest, err := e.configFileDigest(runtimeID); err == nil {
+		generation := labelInt(inspected.Config.Labels, LabelGeneration)
+		if digest, err := e.configFileDigest(runtimeID, generation); err == nil {
 			observation.ConfigDigest = digest
 		}
 	}
@@ -647,8 +658,9 @@ func logBudgetCeiling(labels map[string]string) int64 {
 	return maxBytes * int64(maxFiles)
 }
 
-func (e *DockerExecutor) configFileDigest(runtimeID string) (string, error) {
-	content, err := os.ReadFile(filepath.Join(e.cfg.ConfigRoot, runtimeID, "telegraf.conf"))
+func (e *DockerExecutor) configFileDigest(runtimeID string, generation int) (string, error) {
+	// Read from the per-generation config path: {ConfigRoot}/{runtimeID}/g{generation}/telegraf.conf
+	content, err := os.ReadFile(filepath.Join(e.cfg.ConfigRoot, runtimeID, fmt.Sprintf("g%d", generation), "telegraf.conf"))
 	if err != nil {
 		return "", err
 	}
@@ -739,7 +751,8 @@ func (e *DockerExecutor) Remove(ctx context.Context, target Target) (Outcome, er
 	if err := e.removeContainer(ctx, container.ID, true); err != nil {
 		return Outcome{}, err
 	}
-	if err := e.removeRuntimeConfig(target.RuntimeID); err != nil {
+	generation := labelInt(container.Labels, LabelGeneration)
+	if err := e.removeRuntimeConfig(target.RuntimeID, generation); err != nil {
 		return Outcome{}, err
 	}
 	e.forgetSecrets(target.RuntimeID)
@@ -894,8 +907,8 @@ func (e *DockerExecutor) requireManagedRuntime(ctx context.Context, runtimeID st
 	if container == nil {
 		return nil, NewError(runtimecontract.CodeNotFound, "no managed container exists for this runtime")
 	}
-	if !isManaged(container.Labels, runtimeID) {
-		return nil, NewError(runtimecontract.CodeUnmanagedContainer, "the container is not managed by this Toolkit")
+	if !isManagedByAgent(container.Labels, runtimeID, e.cfg.AgentID) {
+		return nil, NewError(runtimecontract.CodeUnmanagedContainer, "the container is not managed by this Toolkit or belongs to a different agent")
 	}
 	return container, nil
 }
@@ -932,8 +945,9 @@ func (e *DockerExecutor) removeContainer(ctx context.Context, containerID string
 	return nil
 }
 
-func (e *DockerExecutor) removeRuntimeConfig(runtimeID string) error {
-	dir := filepath.Join(e.cfg.ConfigRoot, runtimeID)
+func (e *DockerExecutor) removeRuntimeConfig(runtimeID string, generation int) error {
+	// Remove the per-generation config directory: {ConfigRoot}/{runtimeID}/g{generation}/
+	dir := filepath.Join(e.cfg.ConfigRoot, runtimeID, fmt.Sprintf("g%d", generation))
 	path := filepath.Join(dir, "telegraf.conf")
 	// Best-effort zeroization of the file before it is unlinked. This is
 	// best-effort, not a guarantee (contract section 14.1).
@@ -951,6 +965,9 @@ func (e *DockerExecutor) removeRuntimeConfig(runtimeID string) error {
 	if err := os.Remove(dir); err != nil && !os.IsNotExist(err) {
 		return NewError(runtimecontract.CodeInternal, "remove runtime configuration directory: "+err.Error())
 	}
+	// Attempt to remove the runtime root directory if it is now empty.
+	runtimeRoot := filepath.Join(e.cfg.ConfigRoot, runtimeID)
+	_ = os.Remove(runtimeRoot) // Best-effort; ignore errors if not empty.
 	return nil
 }
 
@@ -1078,6 +1095,17 @@ func isManaged(labels map[string]string, runtimeID string) bool {
 		return false
 	}
 	return runtimeID == "" || labels[LabelRuntimeID] == runtimeID
+}
+
+// isManagedByAgent verifies the container is managed by this Toolkit AND belongs
+// to this specific agent installation. A container with the correct runtime ID
+// but a different agent ID is a foreign-agent container and must never be
+// inspected, started, stopped, replaced or removed (PM-006, runtime contract §3).
+func isManagedByAgent(labels map[string]string, runtimeID, agentID string) bool {
+	if !isManaged(labels, runtimeID) {
+		return false
+	}
+	return labels[LabelAgentID] == agentID
 }
 
 func labelInt(labels map[string]string, key string) int {
