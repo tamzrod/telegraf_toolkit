@@ -2,8 +2,8 @@
 
 **STATE:** TASK_IN_PROGRESS
 **BRANCH:** `phase-5/corrective-integration`
-**CURRENT:** P5-FU-001-runtime-security-integrity.md
-**NEXT:** P5-FU-002-operational-backend.md
+**CURRENT:** P5-FU-002-operational-backend.md
+**NEXT:** P5-FU-003-runtime-manager-ui.md
 
 **Package:** Phase 5 pre-merge correction (P5-FU-001–005)
 **Audit baseline:** 01acb5de9b58e96b5ab0c299bda0a5435215cddf
