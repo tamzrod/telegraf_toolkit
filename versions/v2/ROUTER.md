@@ -2,11 +2,14 @@
 
 **Purpose:** Target-repository installation template. Removes research-specific authority and hardcoded scope. Handles absent upstream, dirty/diverged states, and target-specific recorded authority safely.
 
+## Mandatory map dispatch
+A bare `black sheep wall` (case-insensitive) explicitly authorizes ICC-only maintenance. Load MAP.md and execute necessary validation, UPDATE, REVEAL or BOOTSTRAP in the same turn, including compatible legacy map migration. Do not classify it as ordinary read-only navigation or demand additional maintenance approval. `black sheep wall --status` is read-only. Preserve target safety rules, unrelated work and existing provenance; no application changes, task promotion or implicit commit/push authority. This dispatch takes precedence over ordinary-question classification.
+
 ## Mandatory execution dispatch
 
 A bare `operation cwal` (case-insensitive) is an execution request, never a status request or a request for approval. After remote-first reconciliation, if CURRENT is authorized and status is TASK_IN_PROGRESS, load EXECUTE.md and perform the next bounded work action in this same turn. When autonomous execution is ARMED, do not end the turn with a status summary, proposed next action, or confirmation question. A status summary is not execution. Continue through verified checkpoints until an actual permitted stop condition in EXECUTE.md applies; identify that condition and evidence when stopping. Existing scope, sensitive permission, independent role and readiness gates remain binding. This dispatch takes precedence over ordinary-question and ambiguity classification for the bare command.
 
-Classify the prompt first. Load only needed instructions. Ordinary questions are read-only; answer using bounded evidence, no state writes. Status/THE GATHERING: read-only state and Git evidence, no certification of unseen facts. Explicit BLACK SHEEP WALL: use V2 MAP.md under granted authority. Explicit THERE IS NO COW LEVEL: use V2 RECOVERY.md, never imply destructive authority. Planning request: use PLAN.md, draft only. Implementation request: use PLAN.md then EXECUTE.md when authorized. OPERATION CWAL/resume: reconcile STATE.md and handoff, then resume the authorized CURRENT using EXECUTE.md; if no CURRENT and no new intent, stop. Ambiguous intent: clarify material uncertainty before mutation.
+Classify the prompt first. Load only needed instructions. Ordinary questions are read-only; answer using bounded evidence, no state writes. Status/THE GATHERING: read-only state and Git evidence, no certification of unseen facts. Explicit BLACK SHEEP WALL: dispatch maintenance as above; --status dispatches read-only inspection. Explicit THERE IS NO COW LEVEL: use V2 RECOVERY.md, never imply destructive authority. Planning request: use PLAN.md, draft only. Implementation request: use PLAN.md then EXECUTE.md when authorized. OPERATION CWAL/resume: reconcile STATE.md and handoff, then resume the authorized CURRENT using EXECUTE.md; if no CURRENT and no new intent, stop. Ambiguous intent: clarify material uncertainty before mutation.
 
 Before planning that writes or executing, check actual repository/branch/HEAD, local overlay and both versions' unfinished work. Never overwrite or silently migrate. Root selector pins version; read only V2 directives. Load STATE.md for state transitions and significant-progress handoff. Human owns intent, scope and sensitive permissions; Git owns facts; ICC is cache. No automatic permission escalation. Preserve independent verifier roles. Target project safety overrides defaults.
 
@@ -68,6 +71,6 @@ Root selector pins version; read only the selected version's directives. Existin
 
 ### ICC map reuse
 
-Target ICC map may be reused only under verified provenance and compatible format. Do not bootstrap ICC implicitly. If the target has no ICC map, create one only when explicitly authorized and within scope.
+Target ICC map may be reused only under verified provenance and compatible format. Do not bootstrap ICC implicitly during installation or ordinary execution. Bare BLACK SHEEP WALL is explicit authorization to bootstrap or maintain ICC within its map-only scope.
 
 
