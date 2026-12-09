@@ -73,6 +73,10 @@ The initial development/test baseline is the **official Telegraf 1.40.1 release*
 
 Frontend direction: **React + TypeScript SPA** with a **Go backend**. Exact dependency versions are pinned when scaffolding. The control-plane metadata store is implemented as persistent SQLite per [ADR-0002](docs/adr/0002-metadata-store-selection.md) ([`docs/METADATA_STORE.md`](docs/METADATA_STORE.md)); the envelope-encrypted secret store per [ADR-0003](docs/adr/0003-secret-store-integration.md) is implemented ([`docs/SECRET_STORE.md`](docs/SECRET_STORE.md)), together with a server-authorized Registry API, read-only live capability probing and an administrator-only credential attachment binding ([`docs/REGISTRY_API.md`](docs/REGISTRY_API.md)). [ADR-0004](docs/adr/0004-host-agent-privilege-boundary.md) (separate restricted host agent) and [ADR-0005](docs/adr/0005-initial-production-packaging.md) (single Go image serving the SPA) were **accepted on 2026-11-30**; the runtime and agent boundary is documented in [`docs/contracts/runtime.md`](docs/contracts/runtime.md) and is **not implemented**. Concrete base images, production digests and Telegraf integration details remain to be finalized.
 
+## Agent workflow (Operation CWAL)
+
+This repository uses [Operation CWAL](https://github.com/tamzrod/operation_cwal) V2 as its default agent workflow framework, installed 2026-12-09 from upstream `main` (merge commit `4e1b0b4`, PR #1). Version selection and directives live under [`versions/`](versions/); the root [AGENTS.md](AGENTS.md) is the entry point. V2 is the default; `use CWAL v1` selects the legacy bundle for compatibility. Existing project authority rules, safety invariants and unfinished work are preserved; no implicit migration. This is an experimental developer installation, not a production certification.
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).

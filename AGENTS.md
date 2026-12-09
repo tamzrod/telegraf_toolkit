@@ -2,11 +2,17 @@
 
 Short, always-on entry point for OpenHands and development agents; not a project diary.
 
+## Operation CWAL version selection
+
+Default: **V2**. Explicit user selection `use CWAL v1` or `use CWAL v2` overrides the default for the session/package. A selection alone is not permission to implement. Unsupported or conflicting selections: stop and clarify. An existing unfinished package pins its version: resume that version unless the user authorizes a deliberate migration; never mix rules or overwrite unfinished work. Check relevant state before mutation or resume; ordinary read-only questions need no full state reconciliation. If both versions have unfinished work, resolve which package is intended before mutation.
+
+Load only the selected router: [V1](versions/v1/AGENTS.md) or [V2](versions/v2/ROUTER.md). Resolve version-owned directives and templates within the selected version directory, not by searching for similarly named root files. For V1, existing target-repository runtime paths in its directives remain relative to the target repository root. V2 uses workflow/v2/ and the target ICC map. Project safety and explicit human restrictions always apply. Version selection changes workflow, not permissions. No automatic migration. Report selected version when initiating or resuming work.
+
 ## Authority and commands
 - `IDENTITY.md` sets product scope and constraints; accepted ADRs and relevant `docs/` specifications govern their subjects. Surface conflicts for human decision.
 - Repository source is authoritative; ICC is a context cache, never execution authorization. Distinguish planned, mocked, implemented and verified.
-- `Operation CWAL` → read `operation cwal.md` and execute its authorized work-package lifecycle.
-- `BLACK SHEEP WALL` → read `BLACK_SHEEP_WALL.md` and the minimum relevant ICC context.
+- `Operation CWAL` → read the selected version router (`versions/v2/ROUTER.md` by default) and execute its authorized work-package lifecycle. Legacy root `operation cwal.md` is retained for V1 compatibility only.
+- `BLACK SHEEP WALL` → read the selected version map directive (`versions/v2/MAP.md` by default) and the minimum relevant ICC context. Legacy root `BLACK_SHEEP_WALL.md` is retained for V1 compatibility only.
 - Only humans authorize work packages, designate work branches and promote `workflow/active_work/` microtasks. Planning does not authorize implementation.
 
 ## Safety invariants
