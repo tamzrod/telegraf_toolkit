@@ -13,7 +13,7 @@ Load only the selected router: [V1](versions/v1/AGENTS.md) or [V2](versions/v2/R
 - Repository source is authoritative; ICC is a context cache, never execution authorization. Distinguish planned, mocked, implemented and verified.
 - `Operation CWAL` → read the selected version router (`versions/v2/ROUTER.md` by default) and execute its authorized work-package lifecycle. Legacy root `operation cwal.md` is retained for V1 compatibility only.
 - `BLACK SHEEP WALL` → read the selected version map directive (`versions/v2/MAP.md` by default) and the minimum relevant ICC context. Legacy root `BLACK_SHEEP_WALL.md` is retained for V1 compatibility only.
-- Only humans authorize work packages, designate work branches and promote `workflow/active_work/` microtasks. Planning does not authorize implementation.
+- Only humans authorize work packages and designate work branches. V2 uses workflow/v2/state.md as sole execution authority; agents may advance the already human-authorized queue only within its recorded scope. Planning alone does not authorize implementation. The legacy Active Work directory is retained for history/V1 compatibility, not a second queue for the migrated Phase 5 package.
 
 ## Safety invariants
 - Initial baseline is official Telegraf 1.40.1, not a fork. Exact dependency pins and lockfiles; verified production image digests; never floating tags.

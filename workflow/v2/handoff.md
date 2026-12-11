@@ -1,14 +1,8 @@
 # V2 latest handoff
-Package reference: NONE
-Checkpoint reference: 0
-Original intent / constraints:
-Significant progress / verified findings:
-Decisions and rationale:
-Relevant ICC/source references / changed paths:
-Test results / evidence / source and environment provenance:
-Unresolved issues:
-Next exact safe action:
-Observed Git HEAD / local overlay / last verified remote checkpoint:
-Latest unsuccessful attempt / reason / evidence (reference state counters):
-Split decision / parent-child references / preserved progress:
-Failure threshold / retry-or-split decision / rationale (reference state):
+Package reference: P5-FU-001-005
+Checkpoint reference: 1
+Intent: owner explicitly requests deterministic local recovery, CWAL V2 update and autonomous initialization, then directs remote blocker correction and reports no active writer. Existing legacy queue P5-FU-001–005 is preserved in order and migrated under V2; no new application scope.
+Discovery: remote branch 961079d21d1f1e820f020751c41c12a6fcb7653a had default V2 router but historical IDLE V2 state while root pointers authorized P5-FU-001. This is the verified remote dispatch blocker. Prior state/handoff and root pointers preserved in Git and workflow/v2/archive/migration/. Existing task bodies preserved verbatim as V2 task records with migration note; ICC tree untouched. Prior CI 47973067933 failed backend formatting; vet/build/tests skipped; frontend/policy passed.
+Next exact safe action: reconcile actual local Git state and trusted branch once using deterministic status/ancestry and conflicting path checks. If dirty or wrong branch, preserve existing 14-node ICC and all uncommitted work in verified external backup before switch, compare compatibility and restore only relevant preserved work; never force checkout/reset/clean. Owner has authorized this nondestructive reconciliation, not deletion. If clean and behind, fast-forward. After coherent checkout run P5-FU-001-V2-A1: create/update existing acceptance matrix, inspect named backend/internal/hostagent/docker.go and ownership_test.go, correct formatting and run actual backend checks; then address ownership/generation/capacity/redaction/errors as current task directs. No repeat search for PM/OE audit report. Record commands, outcomes and limits; continue automatically after verified checkpoints.
+Verification: remote metadata and workflow inspection only; local filesystem, backup, 14-node overlay, local ancestry and actual tests NOT_VERIFIED. No code changes. Historical attempt counts unknown, new V2 counts zero.
+Observed remote base: 961079d21d1f1e820f020751c41c12a6fcb7653a; checkpoint 1 follows base. No active writer reported by owner; do not assume local tree clean. No production or PR permission.
